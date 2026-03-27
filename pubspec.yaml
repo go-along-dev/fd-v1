@@ -1,0 +1,45 @@
+name: go_along_app
+description: "GoAlong - Your daily commute, shared."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  provider: ^6.1.0
+  intl: ^0.19.0
+  flutter_map: ^6.1.0
+  latlong2: ^0.9.0
+  http: ^1.2.0
+
+  # HTTP Client
+  dio: ^5.4.0
+
+  # State persistence
+  shared_preferences: ^2.3.2
+
+  # WebSocket
+  web_socket_channel: ^3.0.1
+
+  # File upload
+  image_picker: ^1.1.2
+  file_picker: ^8.1.2
+
+  # Secure storage
+  flutter_secure_storage: ^9.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/
