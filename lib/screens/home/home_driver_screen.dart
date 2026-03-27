@@ -230,7 +230,7 @@ class _HomeDriverScreenState extends State<HomeDriverScreen>
             child: _buildGlassStatCard(
               icon: Icons.directions_car_outlined,
               iconColor: AppColors.primary,
-              value: '${rides.postedRides.length}',
+              value: '${rides.myRides.length}',
               label: "Today's Rides",
             ),
           ),
@@ -239,7 +239,7 @@ class _HomeDriverScreenState extends State<HomeDriverScreen>
             child: _buildGlassStatCard(
               icon: Icons.account_balance_wallet_outlined,
               iconColor: AppColors.warning,
-              value: '₹${wallet.totalReceived.toStringAsFixed(0)}',
+              value: '₹${((wallet.wallet?['total_received'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)}',
               label: 'Earnings',
             ),
           ),
@@ -308,7 +308,7 @@ class _HomeDriverScreenState extends State<HomeDriverScreen>
 
   // ─── Address, Date, Time pickers ──────────────────────────────────
   Future<void> _pickAddress({required bool isFrom}) async {
-    final result = await Navigator.push<String>(
+    final result = await Navigator.push<dynamic>(
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
@@ -331,13 +331,23 @@ class _HomeDriverScreenState extends State<HomeDriverScreen>
       ),
     );
     if (result != null && mounted) {
-      setState(() {
-        if (isFrom) {
-          _fromAddress = result;
-        } else {
-          _toAddress = result;
-        }
-      });
+      if (result is Map) {
+        setState(() {
+          if (isFrom) {
+            _fromAddress = result['address'] as String;
+          } else {
+            _toAddress = result['address'] as String;
+          }
+        });
+      } else if (result is String) {
+        setState(() {
+          if (isFrom) {
+            _fromAddress = result;
+          } else {
+            _toAddress = result;
+          }
+        });
+      }
     }
   }
 
@@ -645,7 +655,7 @@ class _HomeDriverScreenState extends State<HomeDriverScreen>
   // ─── Upcoming Rides ────────────────────────────────────────────────
   Widget _buildUpcomingRides() {
     final rides = context.watch<RideProvider>();
-    final postedRides = rides.postedRides;
+    final postedRides = rides.myRides;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -710,7 +720,7 @@ class _HomeDriverScreenState extends State<HomeDriverScreen>
             ),
           )
         else
-          ...postedRides.map((ride) => Padding(
+          ...rides.myRides.map((ride) => Padding(
                 padding: const EdgeInsets.only(
                   left: 20,
                   right: 20,

@@ -17,7 +17,10 @@ class _PostRideScreenState extends State<PostRideScreen>
     with SingleTickerProviderStateMixin {
   String _fromLocation = '';
   String _toLocation = '';
-  final TextEditingController _priceController = TextEditingController(text: '120');
+  double? _srcLat;
+  double? _srcLng;
+  double? _dstLat;
+  double? _dstLng;
   int _selectedSeats = 2;
   DateTime _selectedDate = DateTime.now();
   TimeOfDay _selectedTime = const TimeOfDay(hour: 9, minute: 0);
@@ -35,9 +38,21 @@ class _PostRideScreenState extends State<PostRideScreen>
 
   @override
   void dispose() {
-    _priceController.dispose();
     _animController.dispose();
     super.dispose();
+  }
+
+  void _fetchFareIfReady() {
+    if (_fromLocation.isNotEmpty && _toLocation.isNotEmpty && _srcLat != null && _dstLat != null) {
+      context.read<RideProvider>().fetchFareEstimate(
+        srcLat: _srcLat!,
+        srcLng: _srcLng!,
+        dstLat: _dstLat!,
+        dstLng: _dstLng!,
+        seats: _selectedSeats,
+        mileageKmpl: 15.0, // Default configurable mileage
+      );
+    }
   }
 
   String _formatTime(TimeOfDay time) {
@@ -53,26 +68,36 @@ class _PostRideScreenState extends State<PostRideScreen>
   }
 
   Future<void> _pickFromLocation() async {
-    final String? result = await Navigator.push(
+    final Map<String, dynamic>? result = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => const RideSearchMapScreen(isFrom: true),
       ),
     );
     if (result != null) {
-      setState(() => _fromLocation = result);
+      setState(() {
+        _fromLocation = result['address'] as String;
+        _srcLat = result['lat'] as double;
+        _srcLng = result['lon'] as double;
+      });
+      _fetchFareIfReady();
     }
   }
 
   Future<void> _pickToLocation() async {
-    final String? result = await Navigator.push(
+    final Map<String, dynamic>? result = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => const RideSearchMapScreen(isFrom: false),
       ),
     );
     if (result != null) {
-      setState(() => _toLocation = result);
+      setState(() {
+        _toLocation = result['address'] as String;
+        _dstLat = result['lat'] as double;
+        _dstLng = result['lon'] as double;
+      });
+      _fetchFareIfReady();
     }
   }
 
@@ -462,49 +487,57 @@ class _PostRideScreenState extends State<PostRideScreen>
 
                     const SizedBox(height: 24),
 
-                    // Price per seat
+                    // Fare display
                     _buildAnimated(
                       delay: 0.3,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Price per Seat', style: AppTextStyles.h3),
+                          Text('Calculated Fare', style: AppTextStyles.h3),
                           const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(AppTheme.rMd),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: Row(
-                              children: [
-                                Text(
-                                  '\u20B9',
-                                  style: AppTextStyles.price.copyWith(fontSize: 20),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _priceController,
-                                    keyboardType: TextInputType.number,
-                                    style: AppTextStyles.h2.copyWith(color: AppColors.textPrimary),
-                                    decoration: InputDecoration(
-                                      hintText: '0',
-                                      hintStyle: AppTextStyles.h2.copyWith(color: AppColors.textTertiary),
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      contentPadding: const EdgeInsets.symmetric(vertical: 16),
-                                    ),
+                          Consumer<RideProvider>(
+                            builder: (context, provider, _) {
+                              if (provider.fareLoading) {
+                                return const Center(child: CircularProgressIndicator());
+                              }
+                              final fare = provider.fareEstimate;
+                              if (fare == null) {
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surface,
+                                    borderRadius: BorderRadius.circular(AppTheme.rMd),
+                                    border: Border.all(color: AppColors.border),
                                   ),
+                                  child: const Text('Select pick-up and drop-off to see fare.'),
+                                );
+                              }
+                              return Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(AppTheme.rMd),
+                                  border: Border.all(color: AppColors.border),
                                 ),
-                                Text(
-                                  '/seat',
-                                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textTertiary),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Distance: ${fare.formattedDistance}'),
+                                    Text('Duration: ${fare.formattedDuration}'),
+                                    Text('Fuel Cost: ${fare.formattedFuelCost}'),
+                                    Text('Platform Fee: ${fare.formattedPlatformFee}'),
+                                    const SizedBox(height: 8),
+                                    Text('Per Seat: ${fare.formattedPerSeat}',
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.primary)),
+                                    Text('Total: ${fare.formattedTotal}',
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                    const SizedBox(height: 4),
+                                    Text('Pay cash to driver after ride',
+                                      style: TextStyle(color: Colors.grey, fontSize: 12)),
+                                  ],
                                 ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -566,19 +599,46 @@ class _PostRideScreenState extends State<PostRideScreen>
                             ],
                           ),
                           child: ElevatedButton(
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Ride posted! Type: ${_rideType == 'fcfs' ? 'FCFS' : 'Request Based'}',
-                                    style: AppTextStyles.button,
-                                  ),
-                                  backgroundColor: AppColors.primary,
-                                  behavior: SnackBarBehavior.floating,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.rSm)),
-                                ),
+                            onPressed: () async {
+                              if (_srcLat == null || _dstLat == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please select locations first')));
+                                return;
+                              }
+                              
+                              final deptTime = DateTime(
+                                _selectedDate.year,
+                                _selectedDate.month,
+                                _selectedDate.day,
+                                _selectedTime.hour,
+                                _selectedTime.minute,
                               );
-                              Navigator.of(context).pop();
+                              
+                              try {
+                                await context.read<RideProvider>().createRide(
+                                  sourceAddress: _fromLocation,
+                                  sourceLat: _srcLat!,
+                                  sourceLng: _srcLng!,
+                                  destAddress: _toLocation,
+                                  destLat: _dstLat!,
+                                  destLng: _dstLng!,
+                                  departureTime: deptTime,
+                                  totalSeats: _selectedSeats,
+                                );
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Ride posted successfully!', style: AppTextStyles.button),
+                                    backgroundColor: AppColors.primary,
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.rSm)),
+                                  ),
+                                );
+                                Navigator.of(context).pop();
+                              } catch (e) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Error: $e')),
+                                );
+                              }
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.transparent,

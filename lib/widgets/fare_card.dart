@@ -5,7 +5,7 @@ class FareCard extends StatelessWidget {
   final FareModel fare;
   final int seats;
 
-  const FareCard({required this.fare, required this.seats});
+  const FareCard({super.key, required this.fare, required this.seats});
 
   @override
   Widget build(BuildContext context) {
@@ -38,10 +38,10 @@ class FareCard extends StatelessWidget {
             _row('⛽ Fuel Cost',
                 '₹${fare.fuelCost.toStringAsFixed(0)}',
                 subtitle:
-                    '${fare.breakdown.fuelUsedLitres.toStringAsFixed(1)}L × ₹${fare.breakdown.fuelPricePerLitre}/L'),
+                    '${(fare.distanceKm / fare.mileageKmpl).toStringAsFixed(1)}L × ₹${fare.fuelPricePerLitre}/L'),
             _row('🏢 Platform Fee',
                 '₹${fare.platformMargin.toStringAsFixed(0)}',
-                subtitle: '${fare.breakdown.marginPercent.toStringAsFixed(0)}% of fuel'),
+                subtitle: '${(fare.fuelCost > 0 ? (fare.platformMargin / fare.fuelCost * 100).toStringAsFixed(0) : '0')}% of fuel'),
             Divider(height: 16),
 
             // Total
@@ -64,7 +64,7 @@ class FareCard extends StatelessWidget {
             Container(
               padding: EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Theme.of(context).primaryColor.withOpacity(0.1),
+                color: Theme.of(context).primaryColor.withAlpha(26),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(

@@ -66,7 +66,7 @@ class _AllRidesScreenState extends State<AllRidesScreen>
   @override
   Widget build(BuildContext context) {
     final rideProvider = context.watch<RideProvider>();
-    final allRides = rideProvider.postedRides;
+    final allRides = rideProvider.myRides;
     final rides = _filteredRides(allRides);
 
     return Scaffold(

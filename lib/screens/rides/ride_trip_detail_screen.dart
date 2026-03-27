@@ -55,18 +55,11 @@ class _RideTripDetailScreenState extends State<RideTripDetailScreen>
       case RideStatus.completed: return 'Completed';
       case RideStatus.pending: return 'Pending';
       case RideStatus.confirmed: return 'Confirmed';
+      case RideStatus.cancelled: return 'Cancelled';
     }
   }
 
-  Color get _statusColor {
-    switch (widget.ride.status) {
-      case RideStatus.active:
-      case RideStatus.confirmed: return AppColors.primary;
-      case RideStatus.inProgress: return AppColors.info;
-      case RideStatus.completed: return AppColors.success;
-      case RideStatus.pending: return AppColors.warning;
-    }
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -291,10 +284,16 @@ class _RideTripDetailScreenState extends State<RideTripDetailScreen>
   }
 
   Widget _buildPassengersSection() {
-    final mockPassengers = [
-      _PassengerInfo('Priya S.', 'P', const Color(0xFFE91E63), '★ 4.9'),
-      _PassengerInfo('Rahul M.', 'R', AppColors.primary, '★ 4.7'),
-    ];
+    final passengers = widget.passengers
+        .map(
+          (p) => _PassengerInfo(
+            p.name,
+            p.initial,
+            p.avatarColor ?? AppColors.primary,
+            p.timeAgo,
+          ),
+        )
+        .toList();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -319,14 +318,17 @@ class _RideTripDetailScreenState extends State<RideTripDetailScreen>
                     borderRadius: BorderRadius.circular(AppTheme.rFull),
                   ),
                   child: Text(
-                    '${mockPassengers.length} booked',
+                    '${passengers.length} booked',
                     style: AppTextStyles.labelSmall.copyWith(color: AppColors.primary),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            ...mockPassengers.map((p) => _buildPassengerRow(p)),
+            if (passengers.isEmpty)
+              const Center(child: Text('No passengers yet'))
+            else
+              ...passengers.map((p) => _buildPassengerRow(p)),
           ],
         ),
       ),
@@ -351,13 +353,10 @@ class _RideTripDetailScreenState extends State<RideTripDetailScreen>
               children: [
                 Text(p.name, style: AppTextStyles.labelMedium),
                 const SizedBox(height: 2),
-                Text('Passenger', style: AppTextStyles.caption),
+                Text(p.meta, style: AppTextStyles.caption),
               ],
             ),
           ),
-          Text(p.rating,
-              style: AppTextStyles.labelSmall.copyWith(color: AppColors.star)),
-          const SizedBox(width: 10),
           GestureDetector(
             onTap: () {
               HapticFeedback.lightImpact();
@@ -495,6 +494,6 @@ class _PassengerInfo {
   final String name;
   final String initial;
   final Color color;
-  final String rating;
-  _PassengerInfo(this.name, this.initial, this.color, this.rating);
+  final String meta;
+  _PassengerInfo(this.name, this.initial, this.color, this.meta);
 }

@@ -950,10 +950,10 @@ class AnimatedBuilder extends AnimatedWidget {
 
   const AnimatedBuilder({
     super.key,
-    required Listenable listenable,
+    required super.listenable,
     required this.builder,
     this.child,
-  }) : super(listenable: listenable);
+  });
 
   @override
   Widget build(BuildContext context) => builder(context, child);

@@ -1,59 +1,62 @@
 import 'package:flutter/material.dart';
-import '../models/wallet.dart';
+import 'package:dio/dio.dart';
 import '../core/api_client.dart';
 
 class WalletProvider extends ChangeNotifier {
-  double _balance = 0;
-  List<TransactionModel> _transactions = [];
-  bool _isLoading = false;
+  Map<String, dynamic>? _wallet;
+  List<Map<String, dynamic>> _transactions = [];
+  bool _loading = false;
 
-  double get balance => _balance;
-  List<TransactionModel> get transactions => _transactions;
-  bool get isLoading => _isLoading;
-
-  double get totalReceived => _transactions
-      .where((t) => t.isCredit)
-      .fold(0, (sum, t) => sum + t.rawAmount);
-
-  double get withdrawn => _transactions
-      .where((t) => !t.isCredit)
-      .fold(0, (sum, t) => sum + t.rawAmount);
+  Map<String, dynamic>? get wallet => _wallet;
+  List<Map<String, dynamic>> get transactions => _transactions;
+  bool get loading => _loading;
+  double get balance => (_wallet?['balance'] as num?)?.toDouble() ?? 0.0;
 
   Future<void> loadWallet() async {
-    _isLoading = true;
+    _loading = true;
     notifyListeners();
     try {
-      final response = await ApiClient.instance.get('/wallet');
-      final data = response.data['data'] ?? response.data;
-      _balance = (data['balance'] as num?)?.toDouble() ?? 0.0;
-      await loadTransactions();
-    } catch (e) {
-      debugPrint('Error loading wallet: $e');
-    } finally {
-      _isLoading = false;
+      final r = await ApiClient.instance.get('/wallet');
+      _wallet = r.data['data'] ?? r.data;
+    } catch (_) {}
+    finally {
+      _loading = false;
       notifyListeners();
     }
   }
 
-  Future<void> loadTransactions() async {
+  Future<void> loadTransactions({int page = 1}) async {
     try {
-      final response = await ApiClient.instance.get('/wallet/transactions');
-      final List list = response.data['data'] ?? [];
-      _transactions = list.map((e) => TransactionModel.fromJson(e)).toList();
-    } catch (e) {
-      debugPrint('Error loading transactions: $e');
-    }
+      final r = await ApiClient.instance.get('/wallet/transactions',
+          params: {'page': page, 'per_page': 20});
+      _transactions = List<Map<String, dynamic>>.from(
+          r.data['data'] as List? ?? []);
+      notifyListeners();
+    } catch (_) {}
   }
 
-  Future<void> withdraw(double amount, String upiId) async {
-    try {
-      await ApiClient.instance.post('/wallet/withdraw', data: {
-        'amount': amount,
-        'upi_id': upiId,
-      });
-      await loadWallet();
-    } catch (e) {
-      rethrow;
-    }
+  Future<void> requestWithdrawal({
+    required double amount,
+    required String upiId,
+  }) async {
+    await ApiClient.instance.post('/wallet/withdraw',
+        data: {'amount': amount, 'upi_id': upiId});
+    await loadWallet();
+    await loadTransactions();
+  }
+
+  Future<void> requestCashback({
+    required String rideId,
+    required double amount,
+    required String filePath,
+  }) async {
+    final formData = FormData.fromMap({
+      'ride_id': rideId,
+      'amount': amount.toString(),
+      'toll_proof': await MultipartFile.fromFile(filePath),
+    });
+    await ApiClient.instance.postMultipart('/wallet/cashback', formData);
+    await loadWallet();
+    await loadTransactions();
   }
 }

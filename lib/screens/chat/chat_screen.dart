@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import 'package:provider/provider.dart';
+import '../../providers/chat_provider.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  final String? bookingId;
+  const ChatScreen({super.key, this.bookingId});
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -18,17 +21,7 @@ class _ChatScreenState extends State<ChatScreen>
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
 
-  final List<_ChatMessage> _messages = [
-    _ChatMessage(text: null, isSent: false, timestamp: 'Today, 8:00 AM'),
-    _ChatMessage(text: 'Hey! Is there still space for one more?', isSent: false, time: '8:10 AM', senderName: 'Priya S. (Passenger)'),
-    _ChatMessage(text: 'Yes! 2 seats available. Meeting at Andheri gate 2.', isSent: true, time: '8:12 AM', senderName: 'You (Driver)'),
-    _ChatMessage(text: 'Perfect. I\'ll be there at 8:40.', isSent: false, time: '8:13 AM', senderName: 'Priya S. (Passenger)'),
-    _ChatMessage(text: 'Great, I\'ll ping when 5 mins away.', isSent: true, time: '8:14 AM', senderName: 'You (Driver)'),
-    _ChatMessage(text: 'Any payment preference?', isSent: false, time: '8:16 AM', senderName: 'Priya S. (Passenger)'),
-    _ChatMessage(text: 'Wallet or UPI works.', isSent: true, time: '8:17 AM', senderName: 'You (Driver)'),
-    _ChatMessage(text: null, isSent: false, timestamp: 'Just now'),
-    _ChatMessage(text: 'On my way!', isSent: false, time: '8:38 AM', senderName: 'Priya S. (Passenger)'),
-  ];
+
 
   @override
   void initState() {
@@ -39,15 +32,22 @@ class _ChatScreenState extends State<ChatScreen>
     );
     _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
     _animController.forward();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final argsBookingId =
+          ModalRoute.of(context)?.settings.arguments as String?;
+      final bookingId = widget.bookingId ?? argsBookingId;
+      if (bookingId == null || bookingId.trim().isEmpty) return;
+      context.read<ChatProvider>().connect(bookingId);
+      context.read<ChatProvider>().markAsRead(bookingId);
+    });
   }
 
   void _sendMessage() {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
-    setState(() {
-      _messages.add(_ChatMessage(text: text, isSent: true, time: 'Now'));
-      _controller.clear();
-    });
+    context.read<ChatProvider>().sendMessage(text);
+    _controller.clear();
     Future.delayed(const Duration(milliseconds: 100), () {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -233,6 +233,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   @override
   void dispose() {
+    context.read<ChatProvider>().disconnect();
     _animController.dispose();
     _controller.dispose();
     _scrollController.dispose();
@@ -330,52 +331,30 @@ class _ChatScreenState extends State<ChatScreen>
 
               // Messages
               Expanded(
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  itemCount: _messages.length,
-                  itemBuilder: (context, i) {
-                    final msg = _messages[i];
-
-                    // Timestamp divider
-                    if (msg.timestamp != null && msg.text == null) {
-                      return TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: 1),
-                        duration: Duration(milliseconds: 300 + (i * 50)),
-                        builder: (context, value, child) {
-                          return Opacity(opacity: value, child: child);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Center(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceVariant,
-                                borderRadius: BorderRadius.circular(AppTheme.rFull),
-                              ),
-                              child: Text(msg.timestamp!, style: AppTextStyles.caption),
-                            ),
-                          ),
-                        ),
+                child: Consumer<ChatProvider>(
+                  builder: (context, provider, child) {
+                    final messages = provider.messages;
+                    if (messages.isEmpty) {
+                      return const Center(
+                        child: Text('Start the conversation!'),
                       );
                     }
-
-                    // Message bubble
-                    return TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: 1),
-                      duration: Duration(milliseconds: 300 + (i * 50)),
-                      curve: Curves.easeOut,
-                      builder: (context, value, child) {
-                        return Opacity(
-                          opacity: value,
-                          child: Transform.translate(
-                            offset: Offset(0, 10 * (1 - value)),
-                            child: child,
-                          ),
-                        );
+                    return ListView.builder(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      itemCount: messages.length,
+                      itemBuilder: (context, i) {
+                        final msgData = messages[i];
+                        final isMine = msgData['is_mine'] == true;
+                        String formattedTime = '...';
+                        if (msgData['created_at'] != null) {
+                          try {
+                            final dt = DateTime.parse(msgData['created_at']).toLocal();
+                            formattedTime = '${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
+                          } catch (_) {}
+                        }
+                        return _buildBubble(msgData['content'] ?? '', isMine, formattedTime);
                       },
-                      child: _buildBubble(msg),
                     );
                   },
                 ),
@@ -442,8 +421,7 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  Widget _buildBubble(_ChatMessage msg) {
-    final isSent = msg.isSent;
+  Widget _buildBubble(String text, bool isSent, String time) {
     return Align(
       alignment: isSent ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -467,35 +445,22 @@ class _ChatScreenState extends State<ChatScreen>
           crossAxisAlignment:
               isSent ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            if (msg.senderName != null) ...[
-              Text(
-                msg.senderName!,
-                style: AppTextStyles.caption.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 11,
-                  color: isSent ? Colors.white.withValues(alpha: 0.8) : AppColors.primary,
-                ),
-              ),
-              const SizedBox(height: 3),
-            ],
             Text(
-              msg.text!,
+              text,
               style: AppTextStyles.body.copyWith(
                 color: isSent ? Colors.white : AppColors.textPrimary,
               ),
             ),
-            if (msg.time != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                msg.time!,
-                style: AppTextStyles.caption.copyWith(
-                  fontSize: 10,
-                  color: isSent
-                      ? Colors.white.withValues(alpha: 0.7)
-                      : AppColors.textTertiary,
-                ),
+            const SizedBox(height: 4),
+            Text(
+              time,
+              style: AppTextStyles.caption.copyWith(
+                fontSize: 10,
+                color: isSent
+                    ? Colors.white.withValues(alpha: 0.7)
+                    : AppColors.textTertiary,
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -503,12 +468,4 @@ class _ChatScreenState extends State<ChatScreen>
   }
 }
 
-class _ChatMessage {
-  final String? text;
-  final bool isSent;
-  final String? timestamp;
-  final String? time;
-  final String? senderName;
 
-  _ChatMessage({this.text, required this.isSent, this.timestamp, this.time, this.senderName});
-}

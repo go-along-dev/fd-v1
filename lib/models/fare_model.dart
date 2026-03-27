@@ -6,7 +6,8 @@ class FareModel {
   final double totalFare;
   final double perSeatFare;
   final bool minFareApplied;
-  final FareBreakdown breakdown;
+  final double fuelPricePerLitre;
+  final double mileageKmpl;
 
   FareModel({
     required this.distanceKm,
@@ -16,46 +17,34 @@ class FareModel {
     required this.totalFare,
     required this.perSeatFare,
     required this.minFareApplied,
-    required this.breakdown,
+    required this.fuelPricePerLitre,
+    required this.mileageKmpl,
   });
 
   factory FareModel.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] ?? json;
+    final d = json['data'] ?? json;
+    final b = d['breakdown'] ?? {};
     return FareModel(
-      distanceKm: (data['distance_km'] as num).toDouble(),
-      durationMinutes: data['duration_minutes'] ?? 0,
-      fuelCost: (data['fuel_cost'] as num).toDouble(),
-      platformMargin: (data['platform_margin'] as num).toDouble(),
-      totalFare: (data['total_fare'] as num).toDouble(),
-      perSeatFare: (data['per_seat_fare'] as num).toDouble(),
-      minFareApplied: data['min_fare_applied'] ?? false,
-      breakdown: FareBreakdown.fromJson(data['breakdown'] ?? {}),
+      distanceKm: (d['distance_km'] as num?)?.toDouble() ?? 0.0,
+      durationMinutes: d['duration_minutes'] ?? 0,
+      fuelCost: (d['fuel_cost'] as num?)?.toDouble() ?? 0.0,
+      platformMargin: (d['platform_margin'] as num?)?.toDouble() ?? 0.0,
+      totalFare: (d['total_fare'] as num?)?.toDouble() ?? 0.0,
+      perSeatFare: (d['per_seat_fare'] as num?)?.toDouble() ?? 0.0,
+      minFareApplied: d['min_fare_applied'] ?? false,
+      fuelPricePerLitre: (b['fuel_price_per_litre'] as num?)?.toDouble() ?? 103.0,
+      mileageKmpl: (b['mileage_kmpl'] as num?)?.toDouble() ?? 15.0,
     );
   }
-}
 
-class FareBreakdown {
-  final double fuelPricePerLitre;
-  final double mileageKmpl;
-  final double fuelUsedLitres;
-  final double marginPercent;
-
-  FareBreakdown({
-    required this.fuelPricePerLitre,
-    required this.mileageKmpl,
-    required this.fuelUsedLitres,
-    required this.marginPercent,
-  });
-
-  factory FareBreakdown.fromJson(Map<String, dynamic> json) =>
-      FareBreakdown(
-        fuelPricePerLitre:
-            (json['fuel_price_per_litre'] as num?)?.toDouble() ?? 103.0,
-        mileageKmpl:
-            (json['mileage_kmpl'] as num?)?.toDouble() ?? 15.0,
-        fuelUsedLitres:
-            (json['fuel_used_litres'] as num?)?.toDouble() ?? 0.0,
-        marginPercent:
-            (json['margin_percent'] as num?)?.toDouble() ?? 10.0,
-      );
+  String get formattedDistance => '${distanceKm.toStringAsFixed(1)} km';
+  String get formattedDuration {
+    final h = durationMinutes ~/ 60;
+    final m = durationMinutes % 60;
+    return h > 0 ? '${h}h ${m}min' : '${m}min';
+  }
+  String get formattedPerSeat => '₹${perSeatFare.toStringAsFixed(0)}';
+  String get formattedTotal => '₹${totalFare.toStringAsFixed(0)}';
+  String get formattedFuelCost => '₹${fuelCost.toStringAsFixed(0)}';
+  String get formattedPlatformFee => '₹${platformMargin.toStringAsFixed(0)}';
 }

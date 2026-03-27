@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_colors.dart';
-import '../../theme/app_text_styles.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../providers/driver_provider.dart';
-import '../../utils/error_handler.dart';
+
 import '../driver/driver_status_screen.dart';
+import '../auth/login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -19,6 +20,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     Future.microtask(() {
+      if (!mounted) return;
       context.read<DriverProvider>().loadProfile();
       context.read<DriverProvider>().loadStatus();
     });
@@ -39,8 +41,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         centerTitle: true,
         actions: [
           IconButton(
-            onPressed: () {
-              auth.logout();
+            onPressed: () async {
+              await context.read<AuthProvider>().logout();
+              if (!context.mounted) return;
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+                (route) => false,
+              );
             },
             icon: const Icon(Icons.logout, color: Colors.red),
           ),
@@ -73,7 +81,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(24), boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4)]),
       child: Column(
         children: [
-          CircleAvatar(radius: 40, backgroundColor: AppColors.primary.withOpacity(0.1), child: const Icon(Icons.person, size: 40, color: AppColors.primary)),
+          CircleAvatar(radius: 40, backgroundColor: AppColors.primary.withValues(alpha: 0.1), child: const Icon(Icons.person, size: 40, color: AppColors.primary)),
           const SizedBox(height: 16),
           Text(user?.name ?? 'Anonymous User', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           Text(user?.phone ?? '+91 0000000000', style: TextStyle(color: AppColors.textSecondary, fontSize: 14)),
@@ -88,14 +96,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final isDriver = role == 'driver';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(color: isDriver ? Colors.blue.withOpacity(0.1) : Colors.green.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: isDriver ? Colors.blue.withValues(alpha: 0.1) : Colors.green.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20)),
       child: Text(role.toUpperCase(), style: TextStyle(color: isDriver ? Colors.blue : Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
     );
   }
 
   Widget _buildActionSection(DriverProvider driver, AuthProvider auth) {
-    final status = driver.verificationStatus;
-    
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),

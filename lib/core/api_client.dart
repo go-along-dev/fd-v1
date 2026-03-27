@@ -1,15 +1,12 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ApiClient {
   static final ApiClient instance = ApiClient._();
   late final Dio _dio;
-  final _storage = const FlutterSecureStorage();
-  String? _token;
 
-  // ⚠️ ACTUAL CLOUD RUN URL
   static const String baseUrl =
-      'https://goalong-api-393831338683.asia-south1.run.app/api/v1';
+      'https://goalong-api-pbmdnyohaq-el.a.run.app/api/v1';
 
   ApiClient._() {
     _dio = Dio(BaseOptions(
@@ -21,56 +18,62 @@ class ApiClient {
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
-        _token ??= await _storage.read(key: 'token');
-        if (_token != null) {
-          options.headers['Authorization'] = 'Bearer $_token';
+        final token = Supabase.instance.client
+            .auth.currentSession?.accessToken;
+        if (token != null) {
+          options.headers['Authorization'] =
+              'Bearer $token';
         }
-        return handler.next(options);
+        handler.next(options);
       },
-      onError: (error, handler) {
+      onError: (error, handler) async {
         if (error.response?.statusCode == 401) {
-          _token = null;
-          _storage.delete(key: 'token');
+          try {
+            await Supabase.instance.client.auth
+                .refreshSession();
+            final newToken = Supabase.instance.client
+                .auth.currentSession?.accessToken;
+            if (newToken != null) {
+              error.requestOptions.headers[
+                  'Authorization'] =
+                  'Bearer $newToken';
+              final retry = await _dio
+                  .fetch(error.requestOptions);
+              handler.resolve(retry);
+              return;
+            }
+          } catch (_) {}
         }
         final data = error.response?.data;
-        final message = data?['detail'] ?? 'Something went wrong';
-        final code = data?['code'] ?? 'UNKNOWN_ERROR';
-        
-        throw ApiException(
-          message: message,
-          code: code,
-          statusCode: error.response?.statusCode ?? 0,
-        );
+        handler.reject(DioException(
+          requestOptions: error.requestOptions,
+          error: ApiException(
+            message: data?['detail'] ??
+                'Something went wrong',
+            code: data?['code'] ?? 'UNKNOWN_ERROR',
+            statusCode:
+                error.response?.statusCode ?? 0,
+          ),
+          response: error.response,
+        ));
       },
     ));
-
-    _dio.interceptors.add(LogInterceptor(
-      requestBody: true,
-      responseBody: true,
-      error: true,
-    ));
-  }
-
-  void setToken(String? token) {
-    _token = token;
-    if (token != null) {
-      _storage.write(key: 'token', value: token);
-    } else {
-      _storage.delete(key: 'token');
-    }
   }
 
   Future<Response> get(String path,
       {Map<String, dynamic>? params}) =>
       _dio.get(path, queryParameters: params);
 
-  Future<Response> post(String path, {dynamic data}) =>
+  Future<Response> post(String path,
+      {dynamic data}) =>
       _dio.post(path, data: data);
 
-  Future<Response> put(String path, {dynamic data}) =>
+  Future<Response> put(String path,
+      {dynamic data}) =>
       _dio.put(path, data: data);
 
-  Future<Response> delete(String path, {dynamic data}) =>
+  Future<Response> delete(String path,
+      {dynamic data}) =>
       _dio.delete(path, data: data);
 
   Future<Response> postMultipart(
@@ -82,13 +85,9 @@ class ApiException implements Exception {
   final String message;
   final String code;
   final int statusCode;
-
   const ApiException({
     required this.message,
     required this.code,
     required this.statusCode,
   });
-
-  @override
-  String toString() => message;
 }

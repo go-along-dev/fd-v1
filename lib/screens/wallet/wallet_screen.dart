@@ -37,6 +37,7 @@ class _WalletScreenState extends State<WalletScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<WalletProvider>().loadWallet();
+      context.read<WalletProvider>().loadTransactions();
     });
   }
 
@@ -130,14 +131,14 @@ class _WalletScreenState extends State<WalletScreen>
                           const SizedBox(height: 16),
                           Row(
                             children: [
-                              _balanceStat('Received', '\u20B9${wallet.totalReceived.toStringAsFixed(0)}'),
+                              _balanceStat('Received', '\u20B9${((wallet.wallet?['total_received'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)}'),
                               Container(
                                 width: 1,
                                 height: 30,
                                 margin: const EdgeInsets.symmetric(horizontal: 20),
                                 color: Colors.white.withValues(alpha: 0.2),
                               ),
-                              _balanceStat('Withdrawn', '\u20B9${wallet.withdrawn.toStringAsFixed(0)}'),
+                              _balanceStat('Withdrawn', '\u20B9${((wallet.wallet?['total_withdrawn'] as num?)?.toDouble() ?? 0).toStringAsFixed(0)}'),
                             ],
                           ),
                         ],
@@ -227,9 +228,13 @@ class _WalletScreenState extends State<WalletScreen>
                   ),
                   const SizedBox(height: 12),
 
-                  ...wallet.transactions.asMap().entries.map((entry) {
-                    final i = entry.key;
-                    final tx = entry.value;
+                  if (wallet.transactions.isEmpty)
+                    const Center(child: Text('No transactions yet'))
+                  else
+                    ...wallet.transactions.asMap().entries.map((entry) {
+                      final i = entry.key;
+                      final tx = entry.value;
+                      final isCredit = tx['type'] == 'credit';
                     return TweenAnimationBuilder<double>(
                       tween: Tween(begin: 0, end: 1),
                       duration: Duration(milliseconds: 400 + (i * 80)),
@@ -264,13 +269,13 @@ class _WalletScreenState extends State<WalletScreen>
                               width: 42,
                               height: 42,
                               decoration: BoxDecoration(
-                                color: tx.isCredit ? AppColors.successBg : AppColors.errorBg,
+                                color: isCredit ? AppColors.successBg : AppColors.errorBg,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
-                                tx.isCredit ? Icons.arrow_downward : Icons.arrow_upward,
+                                isCredit ? Icons.arrow_downward : Icons.arrow_upward,
                                 size: 18,
-                                color: tx.isCredit ? AppColors.success : AppColors.error,
+                                color: isCredit ? AppColors.success : AppColors.error,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -278,17 +283,20 @@ class _WalletScreenState extends State<WalletScreen>
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(tx.title, style: AppTextStyles.labelMedium),
+                                  Text(tx['description'] ?? 'Transaction', style: AppTextStyles.labelMedium),
                                   const SizedBox(height: 2),
-                                  Text(tx.date, style: AppTextStyles.caption),
+                                  Text(
+                                    tx['created_at'] != null ? tx['created_at'].toString().substring(0, 10) : 'N/A', 
+                                    style: AppTextStyles.caption
+                                  ),
                                 ],
                               ),
                             ),
-                            Text(
-                              tx.amount,
-                              style: AppTextStyles.labelLarge.copyWith(
-                                color: tx.isCredit ? AppColors.success : AppColors.error,
-                              ),
+                              Text(
+                                '\u20B9${tx['amount'] ?? 0}',
+                                style: AppTextStyles.labelLarge.copyWith(
+                                  color: isCredit ? AppColors.success : AppColors.error,
+                                ),
                             ),
                           ],
                         ),

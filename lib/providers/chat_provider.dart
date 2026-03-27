@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/api_client.dart';
 
 class ChatProvider extends ChangeNotifier {
@@ -15,23 +16,21 @@ class ChatProvider extends ChangeNotifier {
       List.unmodifiable(_messages);
   bool get connected => _connected;
 
-  // ⚠️ PRODUCTION CLOUD RUN URL
   static const String _wsBase =
-      'wss://goalong-api-393831338683.asia-south1.run.app/api/v1/chat/ws';
+      'wss://goalong-api-pbmdnyohaq-el.a.run.app/api/v1/chat/ws';
 
-  Future<void> connect(String bookingId,
-      {String token = 'placeholder'}) async {
+  Future<void> connect(String bookingId) async {
     if (_currentBookingId == bookingId && _connected) return;
     disconnect();
     _currentBookingId = bookingId;
-
+    final token = Supabase.instance.client
+        .auth.currentSession?.accessToken ?? 'placeholder';
     final uri = Uri.parse('$_wsBase/$bookingId?token=$token');
     try {
       _channel = WebSocketChannel.connect(uri);
       _channel!.stream.listen(
         (msg) {
-          final data =
-              jsonDecode(msg as String) as Map<String, dynamic>;
+          final data = jsonDecode(msg as String) as Map<String, dynamic>;
           if (data['content'] != 'ping') {
             _messages.add(data);
             notifyListeners();
@@ -41,7 +40,7 @@ class ChatProvider extends ChangeNotifier {
           _connected = false;
           notifyListeners();
           Future.delayed(const Duration(seconds: 3),
-              () => connect(bookingId, token: token));
+              () => connect(bookingId));
         },
         onError: (_) {
           _connected = false;
@@ -51,8 +50,7 @@ class ChatProvider extends ChangeNotifier {
       _connected = true;
       _pingTimer = Timer.periodic(
         const Duration(seconds: 25),
-        (_) => _channel?.sink
-            .add(jsonEncode({'content': 'ping'})),
+        (_) => _channel?.sink.add(jsonEncode({'content': 'ping'})),
       );
       await loadHistory(bookingId);
       notifyListeners();
@@ -63,13 +61,12 @@ class ChatProvider extends ChangeNotifier {
 
   void sendMessage(String content) {
     if (content.trim().isEmpty) return;
-    _channel?.sink
-        .add(jsonEncode({'content': content.trim()}));
+    _channel?.sink.add(jsonEncode({'content': content.trim()}));
     _messages.add({
       'content': content.trim(),
       'sender_id': 'me',
-      'created_at': DateTime.now().toIso8601String(),
       'is_mine': true,
+      'created_at': DateTime.now().toIso8601String(),
     });
     notifyListeners();
   }
@@ -79,18 +76,16 @@ class ChatProvider extends ChangeNotifier {
       final r = await ApiClient.instance
           .get('/chat/$bookingId/history');
       final list =
-          r.data['messages'] as List? ?? [];
+          (r.data['data'] as List?) ?? (r.data['messages'] as List?) ?? [];
       _messages.clear();
-      _messages
-          .addAll(list.cast<Map<String, dynamic>>());
+      _messages.addAll(list.cast<Map<String, dynamic>>());
       notifyListeners();
     } catch (_) {}
   }
 
   Future<void> markAsRead(String bookingId) async {
     try {
-      await ApiClient.instance
-          .put('/chat/$bookingId/read');
+      await ApiClient.instance.put('/chat/$bookingId/read');
     } catch (_) {}
   }
 

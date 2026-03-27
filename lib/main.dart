@@ -2,19 +2,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
-import 'providers/role_provider.dart';
 import 'providers/ride_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/booking_provider.dart';
 import 'providers/chat_provider.dart';
+import 'providers/payment_provider.dart';
 import 'providers/driver_provider.dart';
+import 'providers/role_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_colors.dart';
-import 'app.dart';
+import 'screens/auth/login_screen.dart';
+import 'screens/home/home_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url: 'https://brumooqoqkshwlxkomyv.supabase.co',
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJydW1vb3FvcWtzaHdseGtvbXl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM3NDY4OTEsImV4cCI6MjA4OTMyMjg5MX0.LjPbuoXBWd492cGS0PRKHSwd_jDBnOeqEl8mhOUAIsY',
+  );
+
+  final authProvider = AuthProvider();
+  await authProvider.loadSavedSession();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -26,24 +37,26 @@ void main() {
     ),
   );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  runApp(const GoAlongApp());
+  runApp(GoAlongApp(authProvider: authProvider));
 }
 
 class GoAlongApp extends StatelessWidget {
-  const GoAlongApp({super.key});
+  final AuthProvider authProvider;
+  const GoAlongApp({super.key, required this.authProvider});
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => RoleProvider()),
+        ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProvider(create: (_) => RideProvider()),
-        ChangeNotifierProvider(create: (_) => WalletProvider()),
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => BookingProvider()),
+        ChangeNotifierProvider(create: (_) => WalletProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
+        ChangeNotifierProvider(create: (_) => PaymentProvider()),
         ChangeNotifierProvider(create: (_) => DriverProvider()),
+        ChangeNotifierProvider(create: (_) => RoleProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {
@@ -69,7 +82,9 @@ class GoAlongApp extends StatelessWidget {
               ),
             ),
             themeMode: themeProvider.themeMode,
-            home: const AppShell(),
+            home: authProvider.isLoggedIn
+                ? const HomeScreen()
+                : const LoginScreen(),
             builder: (context, child) {
               // Update AppColors brightness to match current theme
               AppColors.updateBrightness(Theme.of(context).brightness);

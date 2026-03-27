@@ -359,7 +359,8 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen>
           Switch.adaptive(
             value: _hasAC,
             onChanged: (v) => setState(() => _hasAC = v),
-            activeColor: AppColors.primary,
+            activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
+            activeThumbColor: AppColors.primary,
           ),
         ],
       ),

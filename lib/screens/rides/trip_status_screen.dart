@@ -16,7 +16,7 @@ class _TripStatusScreenState extends State<TripStatusScreen>
     with TickerProviderStateMixin {
   late AnimationController _slideController;
   late AnimationController _progressController;
-  double _rideProgress = 0.35;
+  final double _rideProgress = 0.65;
 
   @override
   void initState() {
@@ -42,8 +42,8 @@ class _TripStatusScreenState extends State<TripStatusScreen>
   @override
   Widget build(BuildContext context) {
     final rideProvider = context.watch<RideProvider>();
-    final ride = rideProvider.availableRides.isNotEmpty
-        ? rideProvider.availableRides.first
+    final ride = rideProvider.searchResults.isNotEmpty
+        ? rideProvider.searchResults.first
         : null;
 
     return Scaffold(

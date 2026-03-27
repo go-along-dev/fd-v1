@@ -1,9 +1,9 @@
-import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../theme/app_colors.dart';
-import '../../theme/app_text_styles.dart';
+
 import '../../providers/driver_provider.dart';
 import '../../utils/error_handler.dart';
 
@@ -27,6 +27,7 @@ class _DocumentsUploadScreenState extends State<DocumentsUploadScreen> {
 
   void _onUpload(String type) async {
     final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
+    if (!mounted) return;
     if (image == null) return;
     
     setState(() => _uploading[type] = true);
@@ -66,7 +67,7 @@ class _DocumentsUploadScreenState extends State<DocumentsUploadScreen> {
         contentPadding: const EdgeInsets.all(16),
         leading: Container(
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: (uploaded ? Colors.green : Colors.grey).withOpacity(0.1), shape: BoxShape.circle),
+          decoration: BoxDecoration(color: (uploaded ? Colors.green : Colors.grey).withValues(alpha: 0.1), shape: BoxShape.circle),
           child: Icon(uploaded ? Icons.check : Icons.description, color: uploaded ? Colors.green : Colors.grey),
         ),
         title: Text(type.replaceAll('_', ' '), style: const TextStyle(fontWeight: FontWeight.bold)),

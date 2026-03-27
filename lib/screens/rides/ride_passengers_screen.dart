@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_colors.dart';
-import '../../theme/app_text_styles.dart';
+
 import '../../providers/ride_provider.dart';
-import '../../utils/error_handler.dart';
+import '../../models/booking.dart';
+
 
 class RidePassengersScreen extends StatefulWidget {
   final String rideId;
@@ -14,7 +15,7 @@ class RidePassengersScreen extends StatefulWidget {
 }
 
 class _RidePassengersScreenState extends State<RidePassengersScreen> {
-  List<Map<String, dynamic>> _bookings = [];
+  List<BookingModel> _bookings = [];
   bool _loading = true;
 
   @override
@@ -27,7 +28,7 @@ class _RidePassengersScreenState extends State<RidePassengersScreen> {
     setState(() => _loading = true);
     final results = await context.read<RideProvider>().getRideBookings(widget.rideId);
     setState(() {
-      _bookings = results;
+      _bookings = results.map((e) => BookingModel.fromJson(e)).toList();
       _loading = false;
     });
   }
@@ -48,9 +49,9 @@ class _RidePassengersScreenState extends State<RidePassengersScreen> {
                 return Card(
                   child: ListTile(
                     leading: const CircleAvatar(child: Icon(Icons.person)),
-                    title: Text(b['passenger_name'] ?? 'Passenger'),
-                    subtitle: Text('Seats: ${b['seats_booked']} | Pickup: ${b['pickup_address'] ?? 'Source'}'),
-                    trailing: Text('₹${b['fare_amount']}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
+                    title: const Text('Passenger'),
+                    subtitle: Text('Seats: ${b.seatsBooked} | Pickup: ${b.pickupAddress ?? 'Source'}'),
+                    trailing: Text('₹${b.fareAmount}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
                   ),
                 );
               },

@@ -1,53 +1,154 @@
 import 'package:flutter/material.dart';
-import '../models/user.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api_client.dart';
+import '../models/user.dart';
 
 class AuthProvider extends ChangeNotifier {
-  bool _isLoggedIn = false;
+  final _supabase = Supabase.instance.client;
   UserModel? _currentUser;
+  bool _isLoggedIn = false;
   bool _isLoading = false;
+  bool _otpSent = false;
+  String? _pendingPhone;
+  String? _pendingName;
+  String? _pendingRole;
 
   bool get isLoggedIn => _isLoggedIn;
-  UserModel? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
+  bool get otpSent => _otpSent;
+  String? get pendingPhone => _pendingPhone;
+  UserModel? get currentUser => _currentUser;
   String get userRole => _currentUser?.role ?? 'passenger';
+  bool get isDriver => userRole == 'driver';
 
-  Future<void> checkAuth() async {
-    try {
-      final response = await ApiClient.instance.get('/auth/me');
-      _currentUser = UserModel.fromJson(response.data);
-      _isLoggedIn = true;
-      notifyListeners();
-    } catch (_) {
-      _isLoggedIn = false;
-      _currentUser = null;
-      notifyListeners();
-    }
-  }
-
-  Future<void> login(String phone, String password) async {
+  Future<void> sendOtp({
+    required String phone,
+    required String name,
+    required String role,
+  }) async {
+    print('sendOtp called with phone: $phone');
     _isLoading = true;
     notifyListeners();
     try {
-      final response = await ApiClient.instance.post('/auth/login', data: {
-        'phone': phone,
-        'password': password,
-      });
-      final token = response.data['access_token'];
-      ApiClient.instance.setToken(token);
-      await checkAuth();
-    } catch (e) {
-      rethrow;
+      await _supabase.auth.signInWithOtp(phone: phone);
+      _pendingPhone = phone;
+      _pendingName = name;
+      _pendingRole = role;
+      _otpSent = true;
+      print('OTP sent successfully, otpSent: $_otpSent');
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  void logout() {
-    ApiClient.instance.setToken(null);
+  Future<void> verifyOtp(String otp) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await _supabase.auth.verifyOTP(
+        phone: _pendingPhone!,
+        token: otp,
+        type: OtpType.sms,
+      );
+      if (response.session != null) {
+        await _syncWithBackend();
+      }
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _syncWithBackend() async {
+    try {
+      final response = await ApiClient.instance
+          .post('/auth/sync', data: {
+        'name': _pendingName ?? 'User',
+        'phone': _pendingPhone ?? '',
+        'role': _pendingRole ?? 'passenger',
+      });
+      final userData = response.data['data'] ?? response.data;
+      _currentUser = UserModel.fromJson(userData);
+      _isLoggedIn = true;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('is_logged_in', true);
+      await prefs.setString('user_id', _currentUser!.id);
+      await prefs.setString('user_name', _currentUser!.name);
+      await prefs.setString('user_phone', _currentUser!.phone);
+      await prefs.setString('user_role', _currentUser!.role);
+      notifyListeners();
+    } catch (e) {
+      // If sync fails, still log user in locally
+      print('Sync error: $e');
+      _currentUser = UserModel(
+        id: _supabase.auth.currentUser?.id ?? 'local',
+        name: _pendingName ?? 'User',
+        phone: _pendingPhone ?? '',
+        profession: '',
+        city: '',
+        age: 0,
+        rating: 0.0,
+        role: _pendingRole ?? 'passenger',
+        isVerified: true,
+      );
+      _isLoggedIn = true;
+      
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('is_logged_in', true);
+      await prefs.setString('user_id', _currentUser!.id);
+      await prefs.setString('user_name', _currentUser!.name);
+      await prefs.setString('user_phone', _currentUser!.phone);
+      await prefs.setString('user_role', _currentUser!.role);
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadSavedSession() async {
+    final session = _supabase.auth.currentSession;
+    final prefs = await SharedPreferences.getInstance();
+    final loggedIn = prefs.getBool('is_logged_in') ?? false;
+    if (loggedIn && session != null) {
+      _currentUser = UserModel(
+        id: prefs.getString('user_id') ?? '',
+        name: prefs.getString('user_name') ?? '',
+        phone: prefs.getString('user_phone') ?? '',
+        role: prefs.getString('user_role') ?? 'passenger',
+        profession: prefs.getString('user_profession') ?? '',
+        city: prefs.getString('user_city') ?? '',
+        age: prefs.getInt('user_age') ?? 0,
+        rating: prefs.getDouble('user_rating') ?? 0.0,
+        isVerified: true,
+      );
+      _isLoggedIn = true;
+      notifyListeners();
+    }
+    _supabase.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.signedOut) {
+        _isLoggedIn = false;
+        _currentUser = null;
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<void> resendOtp() async {
+    if (_pendingPhone == null) return;
+    await _supabase.auth.signInWithOtp(phone: _pendingPhone!);
+  }
+
+  Future<void> logout() async {
+    await _supabase.auth.signOut();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
     _currentUser = null;
     _isLoggedIn = false;
+    _otpSent = false;
+    _pendingPhone = null;
+    _pendingName = null;
+    _pendingRole = null;
     notifyListeners();
   }
 }

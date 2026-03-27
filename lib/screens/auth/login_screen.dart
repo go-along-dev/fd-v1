@@ -3,11 +3,12 @@ import 'package:flutter/services.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
-import 'otp_screen.dart';
+
 import 'register_screen.dart';
+import 'otp_screen.dart';
 import '../../providers/auth_provider.dart';
-import '../home/home_screen.dart';
 import 'package:provider/provider.dart';
+import '../../utils/error_handler.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -72,6 +73,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _navigateToOtp() async {
+    print('Button tapped');
     if (_phoneController.text.isEmpty) {
       _showErrorSnackBar('Please enter your phone number');
       return;
@@ -83,23 +85,26 @@ class _LoginScreenState extends State<LoginScreen>
     }
 
     setState(() => _isLoading = true);
-
+    final auth = context.read<AuthProvider>();
     try {
-      final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      // Temporarily skipping OTP: Login directly
-      await authProvider.login(_phoneController.text, 'test_pass');
-      
-      if (!mounted) return;
-      setState(() => _isLoading = false);
-
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-        (route) => false,
+      await auth.sendOtp(
+        phone: '$_selectedCountryCode${_phoneController.text.trim()}',
+        name: 'User',
+        role: 'passenger',
       );
+      print('Auth otpSent: ${auth.otpSent}');
+      if (!mounted) return;
+      if (auth.otpSent) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const OtpScreen()),
+        );
+      }
     } catch (e) {
-      setState(() => _isLoading = false);
-      _showErrorSnackBar('Login failed: $e');
+      if (!mounted) return;
+      showErrorSnackbar(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 

@@ -1,8 +1,8 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
+import '../../providers/ride_provider.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
@@ -33,6 +33,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
   _PlaceSuggestion? _fromPlace;
   _PlaceSuggestion? _toPlace;
   bool _showResults = false;
+  bool _searchingRides = false;
 
   final List<_RecentSearch> _recentSearches = [
     _RecentSearch(title: 'Andheri Station', subtitle: 'Mumbai, Maharashtra'),
@@ -40,32 +41,8 @@ class _RideSearchScreenState extends State<RideSearchScreen>
     _RecentSearch(title: 'Powai Lake', subtitle: 'Mumbai, Maharashtra'),
   ];
 
-  final List<_MockRideResult> _mockResults = [
-    _MockRideResult(
-      driverName: 'Rajesh K.',
-      rating: 4.8,
-      carInfo: 'Honda City - White',
-      departureTime: '8:30 AM',
-      price: 120,
-      seatsAvailable: 2,
-    ),
-    _MockRideResult(
-      driverName: 'Priya M.',
-      rating: 4.9,
-      carInfo: 'Maruti Swift - Blue',
-      departureTime: '9:00 AM',
-      price: 95,
-      seatsAvailable: 3,
-    ),
-    _MockRideResult(
-      driverName: 'Amit S.',
-      rating: 4.6,
-      carInfo: 'Hyundai Creta - Black',
-      departureTime: '9:15 AM',
-      price: 150,
-      seatsAvailable: 1,
-    ),
-  ];
+
+
 
   @override
   void initState() {
@@ -97,24 +74,20 @@ class _RideSearchScreenState extends State<RideSearchScreen>
     }
     setState(() => _loadingSuggestions = true);
     try {
-      final uri = Uri.parse(
-        'https://nominatim.openstreetmap.org/search?q=${Uri.encodeComponent(query)}&format=json&limit=5&countrycodes=in',
-      );
-      final response = await http.get(uri, headers: {
-        'User-Agent': 'GoAlongApp/1.0',
+      final data = await context.read<RideProvider>().geocodeAddress(query);
+      setState(() {
+        _suggestions = data
+            .map((e) => _PlaceSuggestion(
+                  name: e['display_name'] ?? e['name'] ?? '',
+                  lat: (e['lat'] as num?)?.toDouble() ??
+                      double.tryParse(e['lat']?.toString() ?? '') ??
+                      0,
+                  lon: (e['lon'] as num?)?.toDouble() ??
+                      double.tryParse(e['lon']?.toString() ?? '') ??
+                      0,
+                ))
+            .toList();
       });
-      if (response.statusCode == 200) {
-        final List data = json.decode(response.body);
-        setState(() {
-          _suggestions = data
-              .map((e) => _PlaceSuggestion(
-                    name: e['display_name'] ?? '',
-                    lat: double.tryParse(e['lat'] ?? '') ?? 0,
-                    lon: double.tryParse(e['lon'] ?? '') ?? 0,
-                  ))
-              .toList();
-        });
-      }
     } catch (_) {}
     setState(() => _loadingSuggestions = false);
   }
@@ -138,7 +111,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
     }
   }
 
-  void _onSearchRides() {
+  Future<void> _onSearchRides() async {
     if (_fromPlace == null || _toPlace == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -152,6 +125,25 @@ class _RideSearchScreenState extends State<RideSearchScreen>
       );
       return;
     }
+    
+    // Call the search api
+    String date = DateTime.now().toIso8601String().split('T').first;
+    setState(() => _searchingRides = true);
+    try {
+      await context.read<RideProvider>().searchRides(
+        srcLat: _fromPlace!.lat,
+        srcLng: _fromPlace!.lon,
+        dstLat: _toPlace!.lat,
+        dstLng: _toPlace!.lon,
+        date: date,
+        seats: 1,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _searchingRides = false);
+      }
+    }
+
     setState(() {
       _showSearchPanel = false;
       _showResults = true;
@@ -278,14 +270,16 @@ class _RideSearchScreenState extends State<RideSearchScreen>
               child: _buildSearchPanel(),
             ),
 
-          // Floating results panel
-          if (_showResults && !_showSearchPanel)
+              if (_showResults && !_showSearchPanel)
             DraggableScrollableSheet(
               controller: _sheetController,
               initialChildSize: 0.4,
               minChildSize: 0.15,
               maxChildSize: 0.85,
               builder: (context, scrollController) {
+                final load = context.watch<RideProvider>().loading;
+                final res = context.watch<RideProvider>().searchResults;
+
                 return Container(
                   decoration: BoxDecoration(
                     color: AppColors.surface,
@@ -313,7 +307,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                             Text('Available Rides',
                                 style: AppTextStyles.h2),
                             const Spacer(),
-                            Container(
+                            if (!load) Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
@@ -322,7 +316,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                                     BorderRadius.circular(AppTheme.rFull),
                               ),
                               child: Text(
-                                '${_mockResults.length} found',
+                                '${res.length} found',
                                 style: AppTextStyles.labelSmall
                                     .copyWith(color: AppColors.primary),
                               ),
@@ -331,14 +325,18 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                         ),
                       ),
                       Expanded(
-                        child: ListView.builder(
-                          controller: scrollController,
-                          padding: const EdgeInsets.fromLTRB(
-                              20, 8, 20, 120),
-                          itemCount: _mockResults.length,
-                          itemBuilder: (ctx, i) =>
-                              _buildRideResultCard(_mockResults[i], i),
-                        ),
+                        child: load
+                            ? const Center(child: CircularProgressIndicator())
+                            : res.isEmpty
+                                ? const Center(child: Text('No rides found for this route'))
+                                : ListView.builder(
+                                    controller: scrollController,
+                                    padding: const EdgeInsets.fromLTRB(
+                                        20, 8, 20, 120),
+                                    itemCount: res.length,
+                                    itemBuilder: (ctx, i) =>
+                                        _buildRideResultCard(res[i], i),
+                                  ),
                       ),
                     ],
                   ),
@@ -424,7 +422,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: _onSearchRides,
+                onPressed: _searchingRides ? null : _onSearchRides,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.textOnPrimary,
@@ -433,14 +431,23 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                   ),
                   elevation: 0,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.search_rounded, size: 20),
-                    const SizedBox(width: 8),
-                    Text('Search Rides', style: AppTextStyles.buttonLarge),
-                  ],
-                ),
+                child: _searchingRides
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.search_rounded, size: 20),
+                          const SizedBox(width: 8),
+                          Text('Search Rides', style: AppTextStyles.buttonLarge),
+                        ],
+                      ),
               ),
             ),
           ),
@@ -590,7 +597,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
     );
   }
 
-  Widget _buildRideResultCard(_MockRideResult ride, int index) {
+  Widget _buildRideResultCard(dynamic ride, int index) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: Duration(milliseconds: 400 + index * 100),
@@ -606,7 +613,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
       },
       child: GestureDetector(
         onTap: () {
-          Navigator.pushNamed(context, '/ride-detail');
+          Navigator.pushNamed(context, '/ride-detail', arguments: ride);
         },
         child: Container(
           margin: const EdgeInsets.only(bottom: 12),
@@ -620,7 +627,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                     radius: 22,
                     backgroundColor: AppColors.primarySurface,
                     child: Text(
-                      ride.driverName[0],
+                      ride.driverName.isNotEmpty ? ride.driverName[0] : 'U',
                       style: AppTextStyles.h3
                           .copyWith(color: AppColors.primary),
                     ),
@@ -630,7 +637,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(ride.driverName,
+                        Text(ride.driverName.isNotEmpty ? ride.driverName : 'Unknown Driver',
                             style: AppTextStyles.labelLarge),
                         const SizedBox(height: 2),
                         Row(
@@ -638,11 +645,11 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                             const Icon(Icons.star_rounded,
                                 color: AppColors.star, size: 16),
                             const SizedBox(width: 4),
-                            Text('${ride.rating}',
+                            Text('${ride.driverRating}',
                                 style: AppTextStyles.bodySmall),
                             const SizedBox(width: 8),
-                            Text(ride.carInfo,
-                                style: AppTextStyles.caption),
+                            Expanded(child: Text("${ride.carModel}",
+                                style: AppTextStyles.caption, overflow: TextOverflow.ellipsis)),
                           ],
                         ),
                       ],
@@ -651,9 +658,9 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('\$${ride.price}',
+                      Text('₹${ride.earnings ?? 0}',
                           style: AppTextStyles.price),
-                      Text(ride.departureTime,
+                      Text(ride.time,
                           style: AppTextStyles.caption),
                     ],
                   ),
@@ -672,7 +679,7 @@ class _RideSearchScreenState extends State<RideSearchScreen>
                     const Icon(Icons.event_seat_rounded,
                         size: 16, color: AppColors.primary),
                     const SizedBox(width: 6),
-                    Text('${ride.seatsAvailable} seats available',
+                    Text('${ride.totalSeats - ride.bookedSeats} seats available',
                         style: AppTextStyles.bodySmall
                             .copyWith(color: AppColors.primary)),
                     const Spacer(),
@@ -712,22 +719,4 @@ class _RecentSearch {
   final String title;
   final String subtitle;
   _RecentSearch({required this.title, required this.subtitle});
-}
-
-class _MockRideResult {
-  final String driverName;
-  final double rating;
-  final String carInfo;
-  final String departureTime;
-  final int price;
-  final int seatsAvailable;
-
-  _MockRideResult({
-    required this.driverName,
-    required this.rating,
-    required this.carInfo,
-    required this.departureTime,
-    required this.price,
-    required this.seatsAvailable,
-  });
 }

@@ -70,8 +70,8 @@ class _RideRequestedScreenState extends State<RideRequestedScreen>
   @override
   Widget build(BuildContext context) {
     final rideProvider = context.watch<RideProvider>();
-    final ride = rideProvider.availableRides.isNotEmpty
-        ? rideProvider.availableRides.first
+    final ride = rideProvider.searchResults.isNotEmpty
+        ? rideProvider.searchResults.first
         : null;
 
     return Scaffold(

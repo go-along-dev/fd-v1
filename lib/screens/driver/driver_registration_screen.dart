@@ -20,7 +20,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   final _licenseNumberController = TextEditingController();
   
   String _vehicleType = 'Sedan';
-  String _vehicleColor = 'White';
+  final String _vehicleColor = 'White';
   int _seatCapacity = 4;
   double _mileageKmpl = 15.0;
   bool _isLoading = false;

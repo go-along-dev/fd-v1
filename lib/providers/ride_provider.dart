@@ -1,109 +1,184 @@
 import 'package:flutter/material.dart';
-import '../models/ride.dart';
-import '../models/ride_request.dart';
 import '../core/api_client.dart';
+import '../models/ride.dart';
+import '../models/fare_model.dart';
 
 class RideProvider extends ChangeNotifier {
-  List<RideModel> _availableRides = [];
-  List<RideModel> _postedRides = [];
-  List<RideModel> _myRidesPassenger = [];
-  List<RideRequest> _rideRequests = [];
-  List<RideModel> _feedRides = [];
-  
-  bool _isLoading = false;
+  List<RideModel> _searchResults = [];
+  List<RideModel> _myRides = [];
+  FareModel? _fareEstimate;
+  bool _loading = false;
+  bool _fareLoading = false;
   String? _error;
 
-  List<RideModel> get availableRides => _availableRides;
-  List<RideModel> get postedRides => _postedRides;
-  List<RideModel> get myRidesPassenger => _myRidesPassenger;
-  List<RideRequest> get rideRequests => _rideRequests;
-  List<RideModel> get feedRides => _feedRides;
-  bool get isLoading => _isLoading;
+  List<RideModel> get searchResults => _searchResults;
+  List<RideModel> get myRides => _myRides;
+  FareModel? get fareEstimate => _fareEstimate;
+  bool get loading => _loading;
+  bool get fareLoading => _fareLoading;
   String? get error => _error;
 
+  String _formatApiDate(DateTime date) {
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$m-$d';
+  }
+
   Future<void> searchRides({
-    required String origin,
-    required String destination,
+    required double srcLat,
+    required double srcLng,
+    required double dstLat,
+    required double dstLng,
     required String date,
     int seats = 1,
+    double radiusKm = 15.0,
   }) async {
-    _setLoading(true);
+    _loading = true;
+    _error = null;
+    notifyListeners();
     try {
-      final response = await ApiClient.instance.get('/rides/search', params: {
-        'origin': origin,
-        'destination': destination,
+      final r = await ApiClient.instance.get('/rides', params: {
+        'source_lat': srcLat,
+        'source_lng': srcLng,
+        'dest_lat': dstLat,
+        'dest_lng': dstLng,
         'date': date,
         'seats': seats,
+        'radius_km': radiusKm,
       });
-      final List list = response.data['data'] ?? [];
-      _availableRides = list.map((e) => RideModel.fromJson(e)).toList();
-      _feedRides = List.from(_availableRides);
-      _error = null;
+      final list = r.data['data'] as List? ?? [];
+      _searchResults = list.map((r) => RideModel.fromJson(r)).toList();
     } catch (e) {
       _error = e.toString();
+      _searchResults = [];
     } finally {
-      _setLoading(false);
+      _loading = false;
+      notifyListeners();
     }
   }
 
-  Future<void> loadPostedRides() async {
-    _setLoading(true);
+  Future<RideModel?> getRideById(String id) async {
     try {
-      final response = await ApiClient.instance.get('/rides/driver/my-rides');
-      final List list = response.data['data'] ?? [];
-      _postedRides = list.map((e) => RideModel.fromJson(e)).toList();
-    } catch (e) {
-      _error = e.toString();
-    } finally {
-      _setLoading(false);
-    }
+      final r = await ApiClient.instance.get('/rides/$id');
+      return RideModel.fromJson(r.data);
+    } catch (_) { return null; }
   }
 
-  Future<void> loadMyRidesPassenger() async {
-    _setLoading(true);
-    try {
-      final response = await ApiClient.instance.get('/bookings/my-bookings');
-      final List list = response.data['data'] ?? [];
-      _myRidesPassenger = list
-          .where((e) => e['ride'] != null)
-          .map((e) => RideModel.fromJson(e['ride']))
-          .toList();
-    } catch (e) {
-      _error = e.toString();
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  Future<void> createRide(Map<String, dynamic> rideData) async {
-    _setLoading(true);
-    try {
-      await ApiClient.instance.post('/rides', data: rideData);
-      await loadPostedRides();
-    } catch (e) {
-      _error = e.toString();
-      rethrow;
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  Future<void> updateRideStatus(String rideId, RideStatus newStatus) async {
-    try {
-      await ApiClient.instance.put('/rides/$rideId/status', data: {
-        'status': newStatus.toString().split('.').last,
-      });
-      // Refresh local state
-      await loadPostedRides();
-      await loadMyRidesPassenger();
-    } catch (e) {
-      _error = e.toString();
-      rethrow;
-    }
-  }
-
-  void _setLoading(bool value) {
-    _isLoading = value;
+  Future<void> loadMyRides() async {
+    _loading = true;
     notifyListeners();
+    try {
+      final r = await ApiClient.instance.get('/rides/my-rides');
+      final list = r.data['data'] as List? ?? [];
+      _myRides = list.map((r) => RideModel.fromJson(r)).toList();
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<RideModel?> createRide({
+    required String sourceAddress,
+    required double sourceLat,
+    required double sourceLng,
+    String? sourceCity,
+    required String destAddress,
+    required double destLat,
+    required double destLng,
+    String? destCity,
+    required DateTime departureTime,
+    required int totalSeats,
+  }) async {
+    final r = await ApiClient.instance.post('/rides', data: {
+      'source_address': sourceAddress,
+      'source_lat': sourceLat,
+      'source_lng': sourceLng,
+      'source_city': sourceCity,
+      'dest_address': destAddress,
+      'dest_lat': destLat,
+      'dest_lng': destLng,
+      'dest_city': destCity,
+      'departure_date': _formatApiDate(departureTime),
+      'departure_time': departureTime.toIso8601String(),
+      'total_seats': totalSeats,
+    });
+    await loadMyRides();
+    return RideModel.fromJson(r.data);
+  }
+
+  Future<void> departRide(String id) async {
+    await ApiClient.instance.post('/rides/$id/depart');
+    await loadMyRides();
+  }
+
+  Future<void> completeRide(String id) async {
+    await ApiClient.instance.post('/rides/$id/complete');
+    await loadMyRides();
+  }
+
+  Future<void> cancelRide(String id) async {
+    await ApiClient.instance.delete('/rides/$id');
+    await loadMyRides();
+  }
+
+  Future<List<Map<String, dynamic>>> geocodeAddress(String query) async {
+    try {
+      final r = await ApiClient.instance
+          .get('/rides/geocode', params: {'q': query});
+      return List<Map<String, dynamic>>.from(r.data['data'] as List? ?? []);
+    } catch (_) { return []; }
+  }
+
+  Future<void> fetchFareEstimate({
+    required double srcLat,
+    required double srcLng,
+    required double dstLat,
+    required double dstLng,
+    required int seats,
+    double mileageKmpl = 15.0,
+  }) async {
+    _fareLoading = true;
+    _fareEstimate = null;
+    notifyListeners();
+    try {
+      final r = await ApiClient.instance.get('/fare/calculate', params: {
+        'source_lat': srcLat,
+        'source_lng': srcLng,
+        'dest_lat': dstLat,
+        'dest_lng': dstLng,
+        'seats': seats,
+        'mileage_kmpl': mileageKmpl,
+      });
+      _fareEstimate = FareModel.fromJson(r.data);
+    } catch (_) {
+      _fareEstimate = null;
+    } finally {
+      _fareLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getRideBookings(String rideId) async {
+    try {
+      final r = await ApiClient.instance.get('/rides/$rideId/bookings');
+      return List<Map<String, dynamic>>.from(r.data['data'] as List? ?? []);
+    } catch (_) { return []; }
+  }
+
+  void clearFareEstimate() {
+    _fareEstimate = null;
+    notifyListeners();
+  }
+
+  Future<void> updateRideStatus(String id, RideStatus status) async {
+    if (status == RideStatus.completed) {
+      await completeRide(id);
+    } else if (status == RideStatus.inProgress) {
+      await departRide(id);
+    } else if (status == RideStatus.cancelled) {
+      await cancelRide(id);
+    }
   }
 }

@@ -11,7 +11,6 @@ import '../ride/ride_search_map_screen.dart';
 import '../rides/trips_list_screen.dart';
 import '../booking/booking_screen.dart';
 import '../notifications/notifications_screen.dart';
-import '../../providers/auth_provider.dart';
 
 class HomePassengerScreen extends StatefulWidget {
   const HomePassengerScreen({super.key});
@@ -67,11 +66,12 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<RideProvider>().searchRides(
-            origin: '',
-            destination: '',
+            srcLat: 0.0,
+            srcLng: 0.0,
+            dstLat: 0.0,
+            dstLng: 0.0,
             date: DateTime.now().toIso8601String().split('T').first,
           );
-      context.read<AuthProvider>().checkAuth();
     });
   }
 
@@ -90,7 +90,7 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
   }
 
   Future<void> _pickAddress({required bool isFrom}) async {
-    final result = await Navigator.push<String>(
+    final result = await Navigator.push<dynamic>(
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
@@ -113,13 +113,23 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
       ),
     );
     if (result != null && mounted) {
-      setState(() {
-        if (isFrom) {
-          _fromAddress = result;
-        } else {
-          _toAddress = result;
-        }
-      });
+      if (result is Map) {
+        setState(() {
+          if (isFrom) {
+            _fromAddress = result['address'] as String;
+          } else {
+            _toAddress = result['address'] as String;
+          }
+        });
+      } else if (result is String) {
+        setState(() {
+          if (isFrom) {
+            _fromAddress = result;
+          } else {
+            _toAddress = result;
+          }
+        });
+      }
     }
   }
 
@@ -646,7 +656,7 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
   // ─── Available Rides ───────────────────────────────────────────────
   Widget _buildAvailableRides() {
     final rides = context.watch<RideProvider>();
-    final available = rides.availableRides;
+    final available = rides.searchResults;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

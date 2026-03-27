@@ -24,6 +24,7 @@ class _MyRidesDriverScreenState extends State<MyRidesDriverScreen>
   late final Animation<Offset> _slideAnim;
   final Set<String> _pausedRideIds = <String>{};
   final Set<String> _startedRideIds = <String>{};
+  final Set<String> _apiLoadingRideIds = <String>{};
 
   @override
   void initState() {
@@ -41,7 +42,7 @@ class _MyRidesDriverScreenState extends State<MyRidesDriverScreen>
     _animController.forward();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<RideProvider>().loadPostedRides();
+      context.read<RideProvider>().loadMyRides();
     });
   }
 
@@ -55,7 +56,7 @@ class _MyRidesDriverScreenState extends State<MyRidesDriverScreen>
   @override
   Widget build(BuildContext context) {
     final rideProvider = context.watch<RideProvider>();
-    final postedRides = rideProvider.postedRides;
+    final postedRides = rideProvider.myRides;
     final activeRides =
         postedRides.where((r) => r.status == RideStatus.active || r.status == RideStatus.inProgress).toList();
     final completedRides =
@@ -230,17 +231,8 @@ class _MyRidesDriverScreenState extends State<MyRidesDriverScreen>
           ),
           const SizedBox(height: 16),
           Text(
-            type == 'cancelled'
-                ? 'No Cancelled Rides'
-                : 'No ${type[0].toUpperCase()}${type.substring(1)} Rides',
+            'No rides posted yet. Post your first ride!',
             style: AppTextStyles.h3,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            type == 'cancelled'
-                ? 'Great! You have no cancelled rides.'
-                : 'Your $type rides will appear here.',
-            style: AppTextStyles.bodySmall,
           ),
         ],
       ),
@@ -402,16 +394,22 @@ class _MyRidesDriverScreenState extends State<MyRidesDriverScreen>
                      label: 'Start Ride',
                      icon: Icons.play_arrow_rounded,
                      gradient: true,
+                     loading: _apiLoadingRideIds.contains(ride.id),
                       onTap: () {
+                        if (_apiLoadingRideIds.contains(ride.id)) return;
                         setState(() => _startedRideIds.add(ride.id));
                         final rideProvider = context.read<RideProvider>();
-                        rideProvider.updateRideStatus(ride.id, RideStatus.inProgress);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                         SnackBar(
-                           content: Text('Started ride to ${ride.to}'),
-                           backgroundColor: AppColors.success,
-                         ),
-                       );
+                        setState(() => _apiLoadingRideIds.add(ride.id));
+                        rideProvider.departRide(ride.id).whenComplete(() {
+                          if (!mounted) return;
+                          setState(() => _apiLoadingRideIds.remove(ride.id));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                           SnackBar(
+                             content: Text('Started ride to ${ride.to}'),
+                             backgroundColor: AppColors.success,
+                           ),
+                         );
+                        });
                      },
                    ),
                  ),
@@ -452,17 +450,23 @@ class _MyRidesDriverScreenState extends State<MyRidesDriverScreen>
                      label: 'Finish Ride',
                      icon: Icons.flag_rounded,
                      gradient: true,
+                     loading: _apiLoadingRideIds.contains(ride.id),
                       onTap: () {
+                        if (_apiLoadingRideIds.contains(ride.id)) return;
                         _startedRideIds.remove(ride.id);
                         _pausedRideIds.remove(ride.id);
                         final rideProvider = context.read<RideProvider>();
-                        rideProvider.updateRideStatus(ride.id, RideStatus.completed);
-                       ScaffoldMessenger.of(context).showSnackBar(
-                         SnackBar(
-                           content: Text('Ride to ${ride.to} marked completed'),
-                           backgroundColor: AppColors.success,
-                         ),
-                       );
+                        setState(() => _apiLoadingRideIds.add(ride.id));
+                        rideProvider.completeRide(ride.id).whenComplete(() {
+                          if (!mounted) return;
+                          setState(() => _apiLoadingRideIds.remove(ride.id));
+                         ScaffoldMessenger.of(context).showSnackBar(
+                           SnackBar(
+                             content: Text('Ride to ${ride.to} marked completed'),
+                             backgroundColor: AppColors.success,
+                           ),
+                         );
+                        });
                      },
                    ),
                  ),
@@ -565,10 +569,11 @@ class _MyRidesDriverScreenState extends State<MyRidesDriverScreen>
     required String label,
     required IconData icon,
     required bool gradient,
+    bool loading = false,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: loading ? null : onTap,
       child: Container(
         height: 46,
         decoration: BoxDecoration(
@@ -585,23 +590,31 @@ class _MyRidesDriverScreenState extends State<MyRidesDriverScreen>
                 ]
               : null,
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: gradient ? Colors.white : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: AppTextStyles.button.copyWith(
-                color: gradient ? Colors.white : AppColors.textSecondary,
+        child: loading
+            ? const Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: gradient ? Colors.white : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: AppTextStyles.button.copyWith(
+                      color: gradient ? Colors.white : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }

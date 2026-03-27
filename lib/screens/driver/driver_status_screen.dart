@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_colors.dart';
-import '../../theme/app_text_styles.dart';
+
 import '../../providers/driver_provider.dart';
-import '../../utils/error_handler.dart';
+
 import 'driver_registration_screen.dart';
 import 'documents_upload_screen.dart';
 
@@ -18,7 +18,10 @@ class _DriverStatusScreenState extends State<DriverStatusScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => context.read<DriverProvider>().loadStatus());
+    Future.microtask(() {
+      if (!mounted) return;
+      context.read<DriverProvider>().loadStatus();
+    });
   }
 
   @override
@@ -90,7 +93,7 @@ class _DriverStatusScreenState extends State<DriverStatusScreen> {
   Widget _card(IconData icon, String title, String sub, Color color, String btnText, VoidCallback onTap) {
     return Container(
       padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(24), boxShadow: [BoxShadow(color: color.withOpacity(0.1), blurRadius: 10, offset: const Offset(0, 4))]),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(24), boxShadow: [BoxShadow(color: color.withValues(alpha: 0.1), blurRadius: 10, offset: const Offset(0, 4))]),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

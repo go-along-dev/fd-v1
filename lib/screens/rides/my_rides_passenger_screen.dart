@@ -36,7 +36,7 @@ class _MyRidesPassengerScreenState extends State<MyRidesPassengerScreen>
     )..forward();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<RideProvider>().loadMyRidesPassenger();
+      context.read<RideProvider>().loadMyRides();
     });
   }
 
@@ -143,11 +143,11 @@ class _MyRidesPassengerScreenState extends State<MyRidesPassengerScreen>
             Expanded(
               child: Consumer<RideProvider>(
                 builder: (context, provider, child) {
-                  if (provider.isLoading) {
+                  if (provider.loading) {
                     return const Center(child: CircularProgressIndicator());
                   }
 
-                  final rides = provider.myRidesPassenger.where((ride) {
+                  final userRides = provider.myRides.where((ride) {
                     if (_selectedTab == 0) return true;
                     if (_selectedTab == 1) {
                       return ride.status == RideStatus.active ||
@@ -157,19 +157,19 @@ class _MyRidesPassengerScreenState extends State<MyRidesPassengerScreen>
                     return ride.status == RideStatus.completed;
                   }).toList();
 
-                  if (rides.isEmpty) {
+                  if (userRides.isEmpty) {
                     return _buildEmptyState();
                   }
 
                   return RefreshIndicator(
-                    onRefresh: provider.loadMyRidesPassenger,
+                    onRefresh: () async => context.read<RideProvider>().loadMyRides(),
                     child: ListView.separated(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
                       physics: const BouncingScrollPhysics(),
-                      itemCount: rides.length,
+                      itemCount: userRides.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 14),
                       itemBuilder: (context, index) {
-                        final ride = rides[index];
+                        final ride = userRides[index];
                         return _sectionCard(
                           index: index,
                           child: GestureDetector(
@@ -197,11 +197,8 @@ class _MyRidesPassengerScreenState extends State<MyRidesPassengerScreen>
           Icon(Icons.directions_car_outlined,
               size: 64, color: AppColors.textMuted),
           const SizedBox(height: 16),
-          Text('No rides found',
+          Text('No rides posted yet. Post your first ride!',
               style: AppTextStyles.h3.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: 8),
-          Text('Looking for a ride? Search now!',
-              style: AppTextStyles.body.copyWith(color: AppColors.textMuted)),
         ],
       ),
     );
@@ -938,10 +935,10 @@ class AnimatedBuilder extends AnimatedWidget {
 
   const AnimatedBuilder({
     super.key,
-    required Listenable listenable,
+    required super.listenable,
     required this.builder,
     this.child,
-  }) : super(listenable: listenable);
+  });
 
   @override
   Widget build(BuildContext context) => builder(context, child);

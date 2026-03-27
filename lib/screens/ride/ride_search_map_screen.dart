@@ -184,7 +184,11 @@ class _RideSearchMapScreenState extends State<RideSearchMapScreen>
       return;
     }
     HapticFeedback.mediumImpact();
-    Navigator.pop(context, _selectedAddress);
+    Navigator.pop(context, {
+      'address': _selectedAddress,
+      'lat': _selectedLocation.latitude,
+      'lon': _selectedLocation.longitude,
+    });
   }
 
   @override

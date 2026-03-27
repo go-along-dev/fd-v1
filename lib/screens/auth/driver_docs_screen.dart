@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
-import '../../providers/auth_provider.dart';
 import '../../providers/role_provider.dart';
+import '../../providers/driver_provider.dart';
+import '../../utils/error_handler.dart';
 
 class DriverDocsScreen extends StatefulWidget {
   const DriverDocsScreen({super.key});
@@ -231,13 +233,51 @@ class _DriverDocsScreenState extends State<DriverDocsScreen>
     );
   }
 
-  void _onSubmit() {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final roleProvider = Provider.of<RoleProvider>(context, listen: false);
-    authProvider.login('test_user', 'test_pass');
-    roleProvider.setDriverOnboardingComplete();
-    roleProvider.setRole('driver');
-    Navigator.of(context).popUntil((route) => route.isFirst);
+  Future<void> _handleUpload(String docType) async {
+    final picker = ImagePicker();
+    final file = await picker.pickImage(source: ImageSource.gallery);
+    if (file != null) {
+      if (!mounted) return;
+      try {
+        await context.read<DriverProvider>().uploadDocument(
+          filePath: file.path,
+          docType: docType,
+        );
+        if (!mounted) return;
+        showSuccessSnackbar(context, 'Document uploaded!');
+        if (docType == 'driving_license') {
+          setState(() => _dlUploaded = true);
+        } else if (docType == 'vehicle_rc') {
+          setState(() => _rcUploaded = true);
+        }
+      } catch (e) {
+        if (!mounted) return;
+        showErrorSnackbar(context, e);
+      }
+    }
+  }
+
+  void _onSubmit() async {
+    try {
+      await context.read<DriverProvider>().registerDriver(
+            vehicleNumber: _licensePlateController.text,
+            vehicleMake: '', // Not in UI
+            vehicleModel: 'Generic', 
+            vehicleType: _selectedVehicleType,
+            vehicleColor: _vehicleColorController.text,
+            licenseNumber: _licenseNumberController.text,
+            seatCapacity: 4,
+            mileageKmpl: 15.0,
+          );
+      if (!mounted) return;
+      final roleProvider = Provider.of<RoleProvider>(context, listen: false);
+      roleProvider.setDriverOnboardingComplete();
+      roleProvider.setRole('driver');
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (e) {
+      if (!mounted) return;
+      showErrorSnackbar(context, e);
+    }
   }
 
   @override
@@ -363,8 +403,7 @@ class _DriverDocsScreenState extends State<DriverDocsScreen>
                           label: 'Driving License',
                           sublabel: 'Upload front and back photo',
                           uploaded: _dlUploaded,
-                          onTap: () =>
-                              setState(() => _dlUploaded = !_dlUploaded),
+                          onTap: () => _handleUpload('driving_license'),
                         ),
                         const SizedBox(height: 12),
 
@@ -372,8 +411,7 @@ class _DriverDocsScreenState extends State<DriverDocsScreen>
                           label: 'Vehicle RC',
                           sublabel: 'Registration certificate',
                           uploaded: _rcUploaded,
-                          onTap: () =>
-                              setState(() => _rcUploaded = !_rcUploaded),
+                          onTap: () => _handleUpload('vehicle_rc'),
                         ),
                       ],
                     ),

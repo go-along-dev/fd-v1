@@ -8,43 +8,17 @@ import '../chat/chat_screen.dart';
 import '../rides/trip_status_screen.dart';
 import 'booking_screen.dart';
 
+import 'package:provider/provider.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
+import '../../providers/booking_provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/payment_provider.dart';
+import '../../models/booking.dart';
+import '../../utils/error_handler.dart';
+
 enum BookingStatus { all, upcoming, completed, cancelled }
 
-class BookingData {
-  final String id;
-  final String from;
-  final String to;
-  final String driverName;
-  final String driverInitial;
-  final double driverRating;
-  final String carModel;
-  final String carPlate;
-  final String time;
-  final String date;
-  final double price;
-  final int seats;
-  final String distance;
-  final BookingStatus status;
-  final Color? avatarColor;
 
-  const BookingData({
-    required this.id,
-    required this.from,
-    required this.to,
-    required this.driverName,
-    required this.driverInitial,
-    required this.driverRating,
-    required this.carModel,
-    required this.carPlate,
-    required this.time,
-    required this.date,
-    required this.price,
-    required this.seats,
-    required this.distance,
-    required this.status,
-    this.avatarColor,
-  });
-}
 
 class MyBookingsScreen extends StatefulWidget {
   const MyBookingsScreen({super.key});
@@ -61,100 +35,16 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
 
   BookingStatus _selectedFilter = BookingStatus.all;
 
-  // Sample booking data
-  final List<BookingData> _allBookings = [
-    BookingData(
-      id: '1',
-      from: 'Andheri',
-      to: 'BKC',
-      driverName: 'Rahul Sharma',
-      driverInitial: 'R',
-      driverRating: 4.8,
-      carModel: 'Honda City',
-      carPlate: 'MH 01 AB 1234',
-      time: '9:00 AM',
-      date: 'Tomorrow',
-      price: 130,
-      seats: 1,
-      distance: '12 km',
-      status: BookingStatus.upcoming,
-      avatarColor: AppColors.primary,
-    ),
-    BookingData(
-      id: '2',
-      from: 'Bandra',
-      to: 'Lower Parel',
-      driverName: 'Sneha Patel',
-      driverInitial: 'S',
-      driverRating: 4.9,
-      carModel: 'Hyundai Creta',
-      carPlate: 'MH 02 CD 5678',
-      time: '8:30 AM',
-      date: 'Friday',
-      price: 85,
-      seats: 2,
-      distance: '8 km',
-      status: BookingStatus.upcoming,
-      avatarColor: const Color(0xFF7C4DFF),
-    ),
-    BookingData(
-      id: '3',
-      from: 'Powai',
-      to: 'Worli',
-      driverName: 'Amit Kumar',
-      driverInitial: 'A',
-      driverRating: 4.7,
-      carModel: 'Maruti Swift',
-      carPlate: 'MH 03 EF 9012',
-      time: '10:00 AM',
-      date: 'Yesterday',
-      price: 110,
-      seats: 1,
-      distance: '15 km',
-      status: BookingStatus.completed,
-      avatarColor: const Color(0xFF00BCD4),
-    ),
-    BookingData(
-      id: '4',
-      from: 'Goregaon',
-      to: 'Nariman Point',
-      driverName: 'Priya Singh',
-      driverInitial: 'P',
-      driverRating: 4.6,
-      carModel: 'Tata Nexon',
-      carPlate: 'MH 04 GH 3456',
-      time: '7:00 AM',
-      date: 'Last Week',
-      price: 180,
-      seats: 1,
-      distance: '22 km',
-      status: BookingStatus.completed,
-      avatarColor: const Color(0xFFFF7043),
-    ),
-    BookingData(
-      id: '5',
-      from: 'Malad',
-      to: 'Thane',
-      driverName: 'Vikram Desai',
-      driverInitial: 'V',
-      driverRating: 4.5,
-      carModel: 'Honda Amaze',
-      carPlate: 'MH 05 IJ 7890',
-      time: '6:30 PM',
-      date: 'Last Week',
-      price: 95,
-      seats: 1,
-      distance: '18 km',
-      status: BookingStatus.cancelled,
-      avatarColor: const Color(0xFF9C27B0),
-    ),
-  ];
-
-  List<BookingData> get _filteredBookings {
+  List<BookingModel> _getFilteredBookings(List<BookingModel> all) {
     if (_selectedFilter == BookingStatus.all) {
-      return _allBookings;
+      return all;
     }
-    return _allBookings.where((b) => b.status == _selectedFilter).toList();
+    return all.where((b) {
+      if (_selectedFilter == BookingStatus.upcoming) return b.status == 'confirmed';
+      if (_selectedFilter == BookingStatus.completed) return b.status == 'completed';
+      if (_selectedFilter == BookingStatus.cancelled) return b.status == 'cancelled';
+      return false;
+    }).toList();
   }
 
   @override
@@ -175,6 +65,10 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<BookingProvider>().loadMyBookings();
+    });
   }
 
   @override
@@ -197,30 +91,37 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            _buildHeader(),
+        child: Consumer<BookingProvider>(
+          builder: (context, provider, child) {
+            final bookings = _getFilteredBookings(provider.myBookings);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                _buildHeader(bookings.length),
 
-            // Filter chips
-            _buildFilterChips(),
+                // Filter chips
+                _buildFilterChips(),
 
-            const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-            // Bookings list
-            Expanded(
-              child: _filteredBookings.isEmpty
-                  ? _buildEmptyState()
-                  : _buildBookingsList(),
-            ),
-          ],
+                // Bookings list
+                Expanded(
+                  child: provider.loading 
+                      ? const Center(child: CircularProgressIndicator()) 
+                      : bookings.isEmpty
+                        ? _buildEmptyState()
+                        : _buildBookingsList(bookings),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(int count) {
     return AnimatedBuilder(
       listenable: _fadeController,
       builder: (context, child) {
@@ -266,7 +167,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      '${_filteredBookings.length}',
+                      '$count',
                       style: AppTextStyles.labelMedium.copyWith(
                         color: AppColors.primary,
                       ),
@@ -361,23 +262,26 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     );
   }
 
-  Widget _buildBookingsList() {
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
-      physics: const BouncingScrollPhysics(),
-      itemCount: _filteredBookings.length,
-      itemBuilder: (context, index) {
-        return _buildAnimatedBookingCard(
-          index: index,
-          booking: _filteredBookings[index],
-        );
-      },
+  Widget _buildBookingsList(List<BookingModel> bookings) {
+    return RefreshIndicator(
+      onRefresh: () => context.read<BookingProvider>().loadMyBookings(),
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+        physics: const BouncingScrollPhysics(),
+        itemCount: bookings.length,
+        itemBuilder: (context, index) {
+          return _buildAnimatedBookingCard(
+            index: index,
+            booking: bookings[index],
+          );
+        },
+      ),
     );
   }
 
   Widget _buildAnimatedBookingCard({
     required int index,
-    required BookingData booking,
+    required BookingModel booking,
   }) {
     return AnimatedBuilder(
       listenable: _slideController,
@@ -400,11 +304,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     );
   }
 
-  Widget _buildBookingCard(BookingData booking) {
+  Widget _buildBookingCard(BookingModel booking) {
     return GestureDetector(
       onTap: () {
         HapticFeedback.lightImpact();
-        if (booking.status == BookingStatus.upcoming) {
+        if (booking.isConfirmed) {
           Navigator.of(context).push(
             PageRouteBuilder(
               pageBuilder: (_, __, ___) => const TripStatusScreen(),
@@ -453,7 +357,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                     children: [
                       Flexible(
                         child: Text(
-                          booking.from,
+                          booking.pickupAddress ?? 'Pick-up Location',
                           style: AppTextStyles.h3,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -468,7 +372,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                       ),
                       Flexible(
                         child: Text(
-                          booking.to,
+                          'Drop-off Location',
                           style: AppTextStyles.h3,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -487,23 +391,23 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
             Row(
               children: [
                 AppAvatar(
-                  initial: booking.driverInitial,
+                  initial: 'D',
                   size: 42,
-                  backgroundColor: booking.avatarColor ?? AppColors.primary,
+                  backgroundColor: AppColors.primary,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(booking.driverName, style: AppTextStyles.labelLarge),
+                      Text('Driver Assigned', style: AppTextStyles.labelLarge),
                       const SizedBox(height: 2),
                       Row(
                         children: [
                           const Icon(Icons.star_rounded, size: 14, color: AppColors.star),
                           const SizedBox(width: 4),
                           Text(
-                            booking.driverRating.toString(),
+                            '4.8',
                             style: AppTextStyles.labelSmall.copyWith(
                               color: AppColors.textPrimary,
                             ),
@@ -519,7 +423,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            booking.carModel,
+                            'Ride Vehicle',
                             style: AppTextStyles.caption,
                           ),
                         ],
@@ -532,11 +436,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '\u20B9${booking.price.toInt()}',
+                      '\u20B9${booking.fareAmount.toInt()}',
                       style: AppTextStyles.price.copyWith(fontSize: 18),
                     ),
                     Text(
-                      '${booking.seats} seat${booking.seats > 1 ? 's' : ''}',
+                      '${booking.seatsBooked} seat${booking.seatsBooked > 1 ? 's' : ''}',
                       style: AppTextStyles.caption,
                     ),
                   ],
@@ -549,16 +453,16 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
             // Meta info chips
             Row(
               children: [
-                _buildMetaChip(Icons.calendar_today_rounded, booking.date),
+                _buildMetaChip(Icons.calendar_today_rounded, '${booking.createdAt.day}/${booking.createdAt.month}/${booking.createdAt.year}'),
                 const SizedBox(width: 8),
-                _buildMetaChip(Icons.access_time_rounded, booking.time),
+                _buildMetaChip(Icons.access_time_rounded, '${booking.createdAt.hour}:${booking.createdAt.minute.toString().padLeft(2, '0')}'),
                 const SizedBox(width: 8),
-                _buildMetaChip(Icons.straighten_rounded, booking.distance),
+                _buildMetaChip(Icons.straighten_rounded, '${booking.partialDistanceKm?.toStringAsFixed(1) ?? '--'} km'),
               ],
             ),
 
             // Action buttons based on status
-            if (booking.status == BookingStatus.upcoming) ...[
+            if (booking.isConfirmed) ...[
               const SizedBox(height: 16),
               Container(
                 height: 1,
@@ -568,7 +472,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               _buildUpcomingActions(booking),
             ],
 
-            if (booking.status == BookingStatus.completed) ...[
+            if (booking.isCompleted) ...[
               const SizedBox(height: 16),
               Container(
                 height: 1,
@@ -583,35 +487,35 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     );
   }
 
-  Widget _buildStatusPill(BookingStatus status) {
+  Widget _buildStatusPill(String status) {
     late Color bgColor;
     late Color textColor;
     late String label;
     late IconData icon;
 
     switch (status) {
-      case BookingStatus.upcoming:
+      case 'confirmed':
         bgColor = AppColors.tealBg;
         textColor = AppColors.teal;
-        label = 'Upcoming';
+        label = 'Confirmed';
         icon = Icons.schedule_rounded;
         break;
-      case BookingStatus.completed:
+      case 'completed':
         bgColor = AppColors.successBg;
         textColor = AppColors.success;
         label = 'Completed';
         icon = Icons.check_circle_rounded;
         break;
-      case BookingStatus.cancelled:
+      case 'cancelled':
         bgColor = AppColors.errorBg;
         textColor = AppColors.error;
         label = 'Cancelled';
         icon = Icons.cancel_rounded;
         break;
-      case BookingStatus.all:
+      default:
         bgColor = AppColors.surfaceVariant;
         textColor = AppColors.textSecondary;
-        label = 'All';
+        label = status.toUpperCase();
         icon = Icons.list_rounded;
         break;
     }
@@ -660,7 +564,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     );
   }
 
-  Widget _buildUpcomingActions(BookingData booking) {
+  Widget _buildUpcomingActions(BookingModel booking) {
     return Row(
       children: [
         // View Trip button
@@ -697,7 +601,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
           onTap: () {
             Navigator.of(context).push(
               PageRouteBuilder(
-                pageBuilder: (_, __, ___) => const ChatScreen(),
+                pageBuilder: (_, __, ___) => ChatScreen(bookingId: booking.id),
                 transitionsBuilder: (_, animation, __, child) {
                   return FadeTransition(
                     opacity: animation,
@@ -725,7 +629,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     );
   }
 
-  Widget _buildCompletedActions(BookingData booking) {
+  Widget _buildCompletedActions(BookingModel booking) {
     return Row(
       children: [
         // Book Again button
@@ -738,14 +642,14 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               Navigator.of(context).push(
                 PageRouteBuilder(
                   pageBuilder: (_, __, ___) => BookingScreen(
-                    from: booking.from,
-                    to: booking.to,
-                    driverName: booking.driverName,
-                    driverInitial: booking.driverInitial,
-                    driverRating: booking.driverRating,
-                    carModel: booking.carModel,
-                    carPlate: booking.carPlate,
-                    pricePerSeat: booking.price,
+                    from: booking.pickupAddress ?? 'Pick-up Location',
+                    to: 'Drop-off Location',
+                    driverName: 'Driver Assigned',
+                    driverInitial: 'D',
+                    driverRating: 4.8,
+                    carModel: 'Ride Vehicle',
+                    carPlate: 'MH 01 AB 1234',
+                    pricePerSeat: booking.fareAmount,
                   ),
                   transitionsBuilder: (_, animation, __, child) {
                     return SlideTransition(
@@ -765,14 +669,41 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
           ),
         ),
         const SizedBox(width: 10),
-        // Receipt button
+        // Receipt / Pay Now button
         Expanded(
           child: _buildActionButton(
-            icon: Icons.receipt_outlined,
-            label: 'Receipt',
+            icon: booking.isPaid ? Icons.receipt_outlined : Icons.payments_outlined,
+            label: booking.isPaid ? 'Receipt' : 'Pay Now \u20B9${booking.fareAmount.toInt()}',
             isPrimary: false,
-            onTap: () {
-              // Show receipt
+            loading: !booking.isPaid && context.watch<PaymentProvider>().loading,
+            onTap: () async {
+              if (!booking.isPaid) {
+                final auth = context.read<AuthProvider>();
+                final payment = context.read<PaymentProvider>();
+                final bookingProvider = context.read<BookingProvider>();
+                payment.initialize(
+                  onSuccess: (PaymentSuccessResponse r) async {
+                    await payment.verifyPayment(
+                      orderId: r.orderId!,
+                      paymentId: r.paymentId!,
+                      signature: r.signature!,
+                    );
+                    if (!mounted) return;
+                    showSuccessSnackbar(context, 'Payment successful! ✅');
+                    await bookingProvider.loadMyBookings();
+                  },
+                  onError: (PaymentFailureResponse r) =>
+                      showErrorSnackbar(context, 'Payment failed: ${r.message}'),
+                  onWallet: (_) {},
+                );
+                await payment.initiatePayment(
+                  bookingId: booking.id,
+                  userPhone: auth.currentUser!.phone,
+                  userName: auth.currentUser!.name,
+                );
+                return;
+              }
+
               _showReceiptSheet(booking);
             },
           ),
@@ -785,10 +716,12 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     required IconData icon,
     required String label,
     required bool isPrimary,
+    bool loading = false,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
       onTap: () {
+        if (loading) return;
         HapticFeedback.lightImpact();
         onTap();
       },
@@ -808,23 +741,31 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                 ]
               : null,
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: isPrimary ? Colors.white : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: AppTextStyles.buttonSmall.copyWith(
-                color: isPrimary ? Colors.white : AppColors.textSecondary,
+        child: loading
+            ? const Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: isPrimary ? Colors.white : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: AppTextStyles.buttonSmall.copyWith(
+                      color: isPrimary ? Colors.white : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -876,7 +817,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
         icon = Icons.cancel_outlined;
         break;
       case BookingStatus.all:
-        message = 'No bookings yet';
+        message = 'No bookings yet. Find a ride! 🚗';
         icon = Icons.directions_car_outlined;
         break;
     }
@@ -942,7 +883,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     );
   }
 
-  void _showCancelDialog(BookingData booking) {
+  void _showCancelDialog(BookingModel booking) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -989,7 +930,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
             Text('Cancel Booking?', style: AppTextStyles.h2),
             const SizedBox(height: 10),
             Text(
-              'Are you sure you want to cancel your ride from ${booking.from} to ${booking.to}?',
+              'Are you sure you want to cancel your ride from ${booking.pickupAddress ?? 'Pick-up Location'} to Drop-off Location?',
               style: AppTextStyles.body,
               textAlign: TextAlign.center,
             ),
@@ -1002,10 +943,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                 onPressed: () {
                   HapticFeedback.mediumImpact();
                   Navigator.pop(context);
-                  // Remove booking from list
-                  setState(() {
-                    _allBookings.removeWhere((b) => b.id == booking.id);
-                  });
+                  context.read<BookingProvider>().cancelBooking(booking.id);
                   // Show snackbar
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -1052,7 +990,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
     );
   }
 
-  void _showReceiptSheet(BookingData booking) {
+  void _showReceiptSheet(BookingModel booking) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -1104,7 +1042,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                     children: [
                       Text('Trip Receipt', style: AppTextStyles.h2),
                       Text(
-                        'Booking ID: #${booking.id.padLeft(6, '0')}',
+                        'Booking ID: #${booking.id}',
                         style: AppTextStyles.caption,
                       ),
                     ],
@@ -1153,9 +1091,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(booking.from, style: AppTextStyles.labelLarge),
+                        Text(booking.pickupAddress ?? 'Pick-up Location', style: AppTextStyles.labelLarge),
                         const SizedBox(height: 16),
-                        Text(booking.to, style: AppTextStyles.labelLarge),
+                        Text('Drop-off Location', style: AppTextStyles.labelLarge),
                       ],
                     ),
                   ),
@@ -1164,12 +1102,12 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
             ),
             const SizedBox(height: 20),
             // Receipt details
-            _buildReceiptRow('Date', booking.date),
-            _buildReceiptRow('Time', booking.time),
-            _buildReceiptRow('Driver', booking.driverName),
-            _buildReceiptRow('Vehicle', booking.carModel),
-            _buildReceiptRow('Distance', booking.distance),
-            _buildReceiptRow('Seats', '${booking.seats}'),
+            _buildReceiptRow('Date', '${booking.createdAt.day}/${booking.createdAt.month}/${booking.createdAt.year}'),
+            _buildReceiptRow('Time', '${booking.createdAt.hour}:${booking.createdAt.minute.toString().padLeft(2, '0')}'),
+            _buildReceiptRow('Driver', 'Driver Assigned'),
+            _buildReceiptRow('Vehicle', 'Ride Vehicle'),
+            _buildReceiptRow('Distance', '${booking.partialDistanceKm?.toStringAsFixed(1) ?? '--'} km'),
+            _buildReceiptRow('Seats', '${booking.seatsBooked}'),
             const SizedBox(height: 12),
             Container(height: 1, color: AppColors.border),
             const SizedBox(height: 12),
@@ -1178,7 +1116,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
               children: [
                 Text('Total Amount', style: AppTextStyles.labelLarge),
                 Text(
-                  '\u20B9${booking.price.toInt()}',
+                  '\u20B9${booking.fareAmount.toInt()}',
                   style: AppTextStyles.price,
                 ),
               ],
@@ -1268,10 +1206,10 @@ class AnimatedBuilder extends AnimatedWidget {
 
   const AnimatedBuilder({
     super.key,
-    required Listenable listenable,
+    required super.listenable,
     required this.builder,
     this.child,
-  }) : super(listenable: listenable);
+  });
 
   @override
   Widget build(BuildContext context) => builder(context, child);

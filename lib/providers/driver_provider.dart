@@ -5,13 +5,14 @@ import '../core/api_client.dart';
 class DriverProvider extends ChangeNotifier {
   Map<String, dynamic>? _profile;
   Map<String, dynamic>? _status;
-  bool _loading = false;
+  final bool _loading = false;
 
   Map<String, dynamic>? get profile => _profile;
   Map<String, dynamic>? get status => _status;
   bool get loading => _loading;
   String get verificationStatus =>
       _status?['verification_status'] ?? 'pending';
+  bool get isApproved => verificationStatus == 'approved';
 
   Future<void> registerDriver({
     required String vehicleNumber,
@@ -23,24 +24,22 @@ class DriverProvider extends ChangeNotifier {
     required int seatCapacity,
     required double mileageKmpl,
   }) async {
-    await ApiClient.instance.post('/drivers/register',
-        data: {
-          'vehicle_number': vehicleNumber,
-          'vehicle_make': vehicleMake,
-          'vehicle_model': vehicleModel,
-          'vehicle_type': vehicleType,
-          'vehicle_color': vehicleColor,
-          'license_number': licenseNumber,
-          'seat_capacity': seatCapacity,
-          'mileage_kmpl': mileageKmpl,
-        });
+    await ApiClient.instance.post('/drivers/register', data: {
+      'vehicle_number': vehicleNumber,
+      'vehicle_make': vehicleMake,
+      'vehicle_model': vehicleModel,
+      'vehicle_type': vehicleType,
+      'vehicle_color': vehicleColor,
+      'license_number': licenseNumber,
+      'seat_capacity': seatCapacity,
+      'mileage_kmpl': mileageKmpl,
+    });
     await loadStatus();
   }
 
   Future<void> loadProfile() async {
     try {
-      final r =
-          await ApiClient.instance.get('/drivers/me');
+      final r = await ApiClient.instance.get('/drivers/me');
       _profile = r.data['data'] ?? r.data;
       notifyListeners();
     } catch (_) {}
@@ -48,8 +47,7 @@ class DriverProvider extends ChangeNotifier {
 
   Future<void> loadStatus() async {
     try {
-      final r = await ApiClient.instance
-          .get('/drivers/status');
+      final r = await ApiClient.instance.get('/drivers/status');
       _status = r.data['data'] ?? r.data;
       notifyListeners();
     } catch (_) {}

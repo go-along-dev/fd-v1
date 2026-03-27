@@ -6,9 +6,11 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/role_provider.dart';
-import 'driver_docs_screen.dart';
 import 'role_select_screen.dart';
+import '../home/home_screen.dart';
+import '../../utils/error_handler.dart';
+import 'package:dio/dio.dart';
+import '../../core/api_client.dart';
 
 class OtpScreen extends StatefulWidget {
   /// When true this OTP verifies the email (step 1). When false it verifies
@@ -31,10 +33,10 @@ class OtpScreen extends StatefulWidget {
 class _OtpScreenState extends State<OtpScreen>
     with SingleTickerProviderStateMixin {
   final List<TextEditingController> _controllers = List.generate(
-    4,
+    6,
     (_) => TextEditingController(),
   );
-  final List<FocusNode> _focusNodes = List.generate(4, (_) => FocusNode());
+  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
 
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
@@ -91,8 +93,8 @@ class _OtpScreenState extends State<OtpScreen>
     final hasValue = _controllers[index].text.isNotEmpty;
 
     return SizedBox(
-      width: 64,
-      height: 72,
+      width: 48,
+      height: 60,
       child: TextField(
         controller: _controllers[index],
         focusNode: _focusNodes[index],
@@ -125,7 +127,7 @@ class _OtpScreenState extends State<OtpScreen>
         ),
         onChanged: (value) {
           setState(() {});
-          if (value.isNotEmpty && index < 3) {
+          if (value.isNotEmpty && index < 5) {
             _focusNodes[index + 1].requestFocus();
           }
           if (value.isEmpty && index > 0) {
@@ -172,34 +174,27 @@ class _OtpScreenState extends State<OtpScreen>
     }
 
     // ── Phone verification step (original flow) ──────────────────────────
-    final roleProvider = Provider.of<RoleProvider>(context, listen: false);
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-
     setState(() => _isVerifying = true);
 
     try {
-      // In production development mode, we skip real Twilio OTP today
-      await authProvider.login('test_user', 'test_pass');
+      final otpCode = _controllers.map((c) => c.text).join();
+      await context.read<AuthProvider>().verifyOtp(otpCode);
 
       if (!mounted) return;
-
-      if (roleProvider.isDriver) {
-        Navigator.push(
+      if (context.read<AuthProvider>().isLoggedIn) {
+        Navigator.pushAndRemoveUntil(
           context,
-          PageRouteBuilder(
-            pageBuilder: (_, __, ___) => const DriverDocsScreen(),
-            transitionsBuilder: (_, anim, __, child) =>
-                FadeTransition(opacity: anim, child: child),
-            transitionDuration: const Duration(milliseconds: 350),
-          ),
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+          (route) => false,
         );
-      } else {
-        Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Login failed: $e')),
-      );
+      if (e is DioException && e.error is ApiException) {
+        final apiError = e.error as ApiException;
+        showErrorSnackbar(context, apiError.message);
+      } else {
+        showErrorSnackbar(context, 'Verification failed. Try again.');
+      }
     } finally {
       if (mounted) setState(() => _isVerifying = false);
     }
@@ -207,9 +202,9 @@ class _OtpScreenState extends State<OtpScreen>
 
   @override
   Widget build(BuildContext context) {
-    final roleProvider = Provider.of<RoleProvider>(context, listen: false);
+    final userRole = context.read<AuthProvider>().userRole;
     // Email OTP is always step 1 of 3 in the new flow
-    final totalSteps = widget.isEmailVerification ? 3 : (roleProvider.isDriver ? 3 : 2);
+    final totalSteps = widget.isEmailVerification ? 3 : (userRole == 'driver' ? 3 : 2);
     final currentStep = widget.isEmailVerification ? 1 : 2;
 
     return Scaffold(
@@ -312,11 +307,11 @@ class _OtpScreenState extends State<OtpScreen>
                               children: [
                                 TextSpan(
                                   text: widget.isEmailVerification
-                                      ? 'We sent a 4-digit code to '
-                                      : 'We sent a 4-digit code to ',
+                                      ? 'We sent a 6-digit code to '
+                                      : 'We sent a 6-digit code to ',
                                 ),
                                 TextSpan(
-                                  text: widget.contactInfo,
+                                  text: context.watch<AuthProvider>().pendingPhone ?? widget.contactInfo,
                                   style: AppTextStyles.labelLarge.copyWith(
                                     color: AppColors.textPrimary,
                                   ),
@@ -330,7 +325,7 @@ class _OtpScreenState extends State<OtpScreen>
                         // OTP boxes
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          children: List.generate(4, (i) {
+                          children: List.generate(6, (i) {
                             return Padding(
                               padding:
                                   EdgeInsets.only(left: i == 0 ? 0 : 12),
@@ -350,7 +345,9 @@ class _OtpScreenState extends State<OtpScreen>
                                   ),
                                 )
                               : GestureDetector(
-                                  onTap: () {
+                                  onTap: _isVerifying
+                                      ? null
+                                      : () async {
                                     setState(() => _resendSeconds = 42);
                                     _resendTimer?.cancel();
                                     _resendTimer = Timer.periodic(
@@ -364,6 +361,19 @@ class _OtpScreenState extends State<OtpScreen>
                                         }
                                       },
                                     );
+                                    try {
+                                      await context
+                                          .read<AuthProvider>()
+                                          .resendOtp();
+                                      if (!context.mounted) return;
+                                      showSuccessSnackbar(
+                                        context,
+                                        'OTP resent!',
+                                      );
+                                    } catch (e) {
+                                      if (!context.mounted) return;
+                                      showErrorSnackbar(context, e.toString());
+                                    }
                                   },
                                   child: Text(
                                     'Resend Code',

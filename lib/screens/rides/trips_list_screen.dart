@@ -19,6 +19,7 @@ class _TripsListScreenState extends State<TripsListScreen>
   int _activeFilter = 0;
   final TextEditingController _searchController = TextEditingController();
   late AnimationController _listAnimController;
+  // ignore: unused_field
   bool _isRefreshing = false;
 
   final List<String> _filters = ['All', 'Today', 'This Week'];
@@ -50,7 +51,7 @@ class _TripsListScreenState extends State<TripsListScreen>
   @override
   Widget build(BuildContext context) {
     final rideProvider = context.watch<RideProvider>();
-    final rides = rideProvider.availableRides;
+    final rides = rideProvider.searchResults;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -492,10 +493,10 @@ class AnimatedBuilder extends AnimatedWidget {
 
   const AnimatedBuilder({
     super.key,
-    required Listenable listenable,
+    required super.listenable,
     required this.builder,
     this.child,
-  }) : super(listenable: listenable);
+  });
 
   @override
   Widget build(BuildContext context) => builder(context, child);

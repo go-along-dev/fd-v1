@@ -115,7 +115,7 @@ class _ChatListScreenState extends State<ChatListScreen>
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
-            const ChatScreen(),
+            ChatScreen(bookingId: conversation.id),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return SlideTransition(
             position: Tween<Offset>(

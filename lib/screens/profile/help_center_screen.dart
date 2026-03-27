@@ -6,9 +6,9 @@ import '../../theme/app_theme.dart';
 class _FaqItem {
   final String question;
   final String answer;
-  bool expanded;
+  bool expanded = false;
 
-  _FaqItem({required this.question, required this.answer, this.expanded = false});
+  _FaqItem({required this.question, required this.answer});
 }
 
 class _FaqCategory {

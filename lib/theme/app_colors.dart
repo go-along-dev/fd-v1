@@ -8,7 +8,7 @@ class AppColors {
   static bool get isDark => _brightness == Brightness.dark;
   static void updateBrightness(Brightness brightness) {
     if (_brightness != brightness) {
-      print('🎨 AppColors: Updating brightness from $_brightness to $brightness');
+      // print('🎨 AppColors: Updating brightness from $_brightness to $brightness');
       _brightness = brightness;
     }
   }

@@ -1,5 +1,3 @@
-import 'ride.dart';
-
 class BookingModel {
   final String id;
   final String rideId;
@@ -11,9 +9,9 @@ class BookingModel {
   final double? partialDistanceKm;
   final double fareAmount;
   final String status;
+  final bool isPaid;
   final DateTime createdAt;
   final DateTime? cancelledAt;
-  final RideModel? ride;
 
   BookingModel({
     required this.id,
@@ -26,33 +24,38 @@ class BookingModel {
     this.partialDistanceKm,
     required this.fareAmount,
     required this.status,
+    required this.isPaid,
     required this.createdAt,
     this.cancelledAt,
-    this.ride,
   });
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] ?? json;
+    final d = json['data'] ?? json;
+    final dynamic paidRaw = d['is_paid'] ?? d['paid'] ?? d['isPaid'];
+    final dynamic paymentStatusRaw =
+        d['payment_status'] ?? d['paymentStatus'] ?? d['payment_state'];
+    final bool paid = (paidRaw is bool && paidRaw == true) ||
+        (paymentStatusRaw is String &&
+            paymentStatusRaw.toLowerCase() == 'paid');
     return BookingModel(
-      id: data['id'] ?? '',
-      rideId: data['ride_id'] ?? '',
-      passengerId: data['passenger_id'] ?? '',
-      seatsBooked: data['seats_booked'] ?? 1,
-      pickupAddress: data['pickup_address'],
-      pickupLat: (data['pickup_lat'] as num?)?.toDouble() ?? 0.0,
-      pickupLng: (data['pickup_lng'] as num?)?.toDouble() ?? 0.0,
-      partialDistanceKm:
-          (data['partial_distance_km'] as num?)?.toDouble(),
-      fareAmount: (data['fare_amount'] as num?)?.toDouble() ?? 0.0,
-      status: data['status'] ?? 'confirmed',
-      createdAt: DateTime.parse(
-          data['created_at'] ?? DateTime.now().toIso8601String()),
-      cancelledAt: data['cancelled_at'] != null
-          ? DateTime.parse(data['cancelled_at'])
-          : null,
-      ride: data['ride'] != null
-          ? RideModel.fromJson(data['ride'])
-          : null,
+      id: d['id'] ?? '',
+      rideId: d['ride_id'] ?? '',
+      passengerId: d['passenger_id'] ?? '',
+      seatsBooked: d['seats_booked'] ?? 1,
+      pickupAddress: d['pickup_address'],
+      pickupLat: (d['pickup_lat'] as num?)?.toDouble() ?? 0.0,
+      pickupLng: (d['pickup_lng'] as num?)?.toDouble() ?? 0.0,
+      partialDistanceKm: (d['partial_distance_km'] as num?)?.toDouble(),
+      fareAmount: (d['fare_amount'] as num?)?.toDouble() ?? 0.0,
+      status: d['status'] ?? 'confirmed',
+      isPaid: paid,
+      createdAt: DateTime.parse(d['created_at'] ?? DateTime.now().toIso8601String()),
+      cancelledAt: d['cancelled_at'] != null
+          ? DateTime.parse(d['cancelled_at']) : null,
     );
   }
+
+  bool get isConfirmed => status == 'confirmed';
+  bool get isCompleted => status == 'completed';
+  bool get isCancelled => status == 'cancelled';
 }

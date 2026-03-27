@@ -24,7 +24,7 @@ class _FeedScreenState extends State<FeedScreen> with TickerProviderStateMixin {
   // User's current location (would come from location service in production)
   final String _userLocation = 'Mumbai';
 
-  // Location-based rides from user's location
+  // ignore: unused_element
   List<_RidePost> get _posts => [
     _RidePost(
       userName: 'Rahul K.',
@@ -109,8 +109,10 @@ class _FeedScreenState extends State<FeedScreen> with TickerProviderStateMixin {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<RideProvider>().searchRides(
-            origin: _userLocation,
-            destination: '', // Empty means all destinations
+            srcLat: 0.0,
+            srcLng: 0.0,
+            dstLat: 0.0,
+            dstLng: 0.0,
             date: DateTime.now().toIso8601String().split('T').first,
           );
     });
@@ -125,8 +127,10 @@ class _FeedScreenState extends State<FeedScreen> with TickerProviderStateMixin {
   Future<void> _onRefresh() async {
     HapticFeedback.mediumImpact();
     await context.read<RideProvider>().searchRides(
-          origin: _userLocation,
-          destination: '',
+          srcLat: 0.0,
+          srcLng: 0.0,
+          dstLat: 0.0,
+          dstLng: 0.0,
           date: DateTime.now().toIso8601String().split('T').first,
         );
   }
@@ -250,11 +254,11 @@ class _FeedScreenState extends State<FeedScreen> with TickerProviderStateMixin {
                 Expanded(
                   child: Consumer<RideProvider>(
                     builder: (context, provider, child) {
-                      if (provider.isLoading && provider.availableRides.isEmpty) {
+                      if (provider.loading && provider.searchResults.isEmpty) {
                         return const Center(child: CircularProgressIndicator());
                       }
 
-                      if (provider.availableRides.isEmpty) {
+                      if (provider.searchResults.isEmpty) {
                         return const Center(child: Text('No rides available nearby'));
                       }
 
@@ -264,9 +268,9 @@ class _FeedScreenState extends State<FeedScreen> with TickerProviderStateMixin {
                         child: ListView.builder(
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
                           physics: const BouncingScrollPhysics(),
-                          itemCount: provider.availableRides.length,
+                          itemCount: provider.searchResults.length,
                           itemBuilder: (context, index) {
-                            final ride = provider.availableRides[index];
+                            final ride = provider.searchResults[index];
                             return TweenAnimationBuilder<double>(
                               tween: Tween(begin: 0, end: 1),
                               duration: Duration(milliseconds: 400),
