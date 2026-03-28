@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../core/api_client.dart';
+import '../services/api_service.dart';
 import '../models/ride.dart';
 import '../models/fare_model.dart';
 
@@ -37,7 +37,7 @@ class RideProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final r = await ApiClient.instance.get('/rides', params: {
+      final r = await ApiService.instance.get('/rides', params: {
         'source_lat': srcLat,
         'source_lng': srcLng,
         'dest_lat': dstLat,
@@ -46,7 +46,7 @@ class RideProvider extends ChangeNotifier {
         'seats': seats,
         'radius_km': radiusKm,
       });
-      final list = r.data['data'] as List? ?? [];
+      final List list = r.data['data'] ?? r.data;
       _searchResults = list.map((r) => RideModel.fromJson(r)).toList();
     } catch (e) {
       _error = e.toString();
@@ -59,7 +59,7 @@ class RideProvider extends ChangeNotifier {
 
   Future<RideModel?> getRideById(String id) async {
     try {
-      final r = await ApiClient.instance.get('/rides/$id');
+      final r = await ApiService.instance.get('/rides/$id');
       return RideModel.fromJson(r.data);
     } catch (_) { return null; }
   }
@@ -68,8 +68,8 @@ class RideProvider extends ChangeNotifier {
     _loading = true;
     notifyListeners();
     try {
-      final r = await ApiClient.instance.get('/rides/my-rides');
-      final list = r.data['data'] as List? ?? [];
+      final r = await ApiService.instance.get('/rides/my-rides');
+      final list = r.data['data'] as List? ?? r.data as List? ?? [];
       _myRides = list.map((r) => RideModel.fromJson(r)).toList();
     } catch (e) {
       _error = e.toString();
@@ -91,7 +91,7 @@ class RideProvider extends ChangeNotifier {
     required DateTime departureTime,
     required int totalSeats,
   }) async {
-    final r = await ApiClient.instance.post('/rides', data: {
+    final r = await ApiService.instance.post('/rides', data: {
       'source_address': sourceAddress,
       'source_lat': sourceLat,
       'source_lng': sourceLng,
@@ -109,25 +109,24 @@ class RideProvider extends ChangeNotifier {
   }
 
   Future<void> departRide(String id) async {
-    await ApiClient.instance.post('/rides/$id/depart');
+    await ApiService.instance.post('/rides/$id/depart');
     await loadMyRides();
   }
 
   Future<void> completeRide(String id) async {
-    await ApiClient.instance.post('/rides/$id/complete');
+    await ApiService.instance.post('/rides/$id/complete');
     await loadMyRides();
   }
 
   Future<void> cancelRide(String id) async {
-    await ApiClient.instance.delete('/rides/$id');
+    await ApiService.instance.delete('/rides/$id');
     await loadMyRides();
   }
 
   Future<List<Map<String, dynamic>>> geocodeAddress(String query) async {
     try {
-      final r = await ApiClient.instance
-          .get('/rides/geocode', params: {'q': query});
-      return List<Map<String, dynamic>>.from(r.data['data'] as List? ?? []);
+      final r = await ApiService.instance.get('/rides/geocode', params: {'q': query});
+      return List<Map<String, dynamic>>.from(r.data['data'] as List? ?? r.data as List? ?? []);
     } catch (_) { return []; }
   }
 
@@ -143,16 +142,16 @@ class RideProvider extends ChangeNotifier {
     _fareEstimate = null;
     notifyListeners();
     try {
-      final r = await ApiClient.instance.get('/fare/calculate', params: {
-        'source_lat': srcLat,
-        'source_lng': srcLng,
-        'dest_lat': dstLat,
-        'dest_lng': dstLng,
-        'seats': seats,
-        'mileage_kmpl': mileageKmpl,
-      });
-      _fareEstimate = FareModel.fromJson(r.data);
-    } catch (_) {
+      _fareEstimate = await ApiService.instance.calculateFare(
+        srcLat: srcLat,
+        srcLng: srcLng,
+        dstLat: dstLat,
+        dstLng: dstLng,
+        seats: seats,
+        mileageKmpl: mileageKmpl,
+      );
+    } catch (e) {
+      debugPrint('Fare calculation error: $e');
       _fareEstimate = null;
     } finally {
       _fareLoading = false;
@@ -162,8 +161,8 @@ class RideProvider extends ChangeNotifier {
 
   Future<List<Map<String, dynamic>>> getRideBookings(String rideId) async {
     try {
-      final r = await ApiClient.instance.get('/rides/$rideId/bookings');
-      return List<Map<String, dynamic>>.from(r.data['data'] as List? ?? []);
+      final r = await ApiService.instance.get('/rides/$rideId/bookings');
+      return List<Map<String, dynamic>>.from(r.data['data'] as List? ?? r.data as List? ?? []);
     } catch (_) { return []; }
   }
 

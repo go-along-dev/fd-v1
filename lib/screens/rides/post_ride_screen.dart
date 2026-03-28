@@ -7,7 +7,18 @@ import '../../providers/ride_provider.dart';
 import '../ride/ride_search_map_screen.dart';
 
 class PostRideScreen extends StatefulWidget {
-  const PostRideScreen({super.key});
+  final String? fromAddress;
+  final String? toAddress;
+  final DateTime? date;
+  final TimeOfDay? time;
+
+  const PostRideScreen({
+    super.key,
+    this.fromAddress,
+    this.toAddress,
+    this.date,
+    this.time,
+  });
 
   @override
   State<PostRideScreen> createState() => _PostRideScreenState();
@@ -30,6 +41,10 @@ class _PostRideScreenState extends State<PostRideScreen>
   @override
   void initState() {
     super.initState();
+    _fromLocation = widget.fromAddress ?? '';
+    _toLocation = widget.toAddress ?? '';
+    _selectedDate = widget.date ?? DateTime.now();
+    _selectedTime = widget.time ?? const TimeOfDay(hour: 9, minute: 0);
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
@@ -522,11 +537,8 @@ class _PostRideScreenState extends State<PostRideScreen>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text('Distance: ${fare.formattedDistance}'),
-                                    Text('Duration: ${fare.formattedDuration}'),
-                                    Text('Fuel Cost: ${fare.formattedFuelCost}'),
-                                    Text('Platform Fee: ${fare.formattedPlatformFee}'),
-                                    const SizedBox(height: 8),
+                                    Text('Distance: ${fare.formattedDistance}', style: AppTextStyles.body),
+                                    const SizedBox(height: 12),
                                     Text('Per Seat: ${fare.formattedPerSeat}',
                                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.primary)),
                                     Text('Total: ${fare.formattedTotal}',

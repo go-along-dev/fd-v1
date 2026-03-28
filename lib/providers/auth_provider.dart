@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../core/api_client.dart';
+import '../services/api_service.dart';
 import '../models/user.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -22,12 +22,19 @@ class AuthProvider extends ChangeNotifier {
   String get userRole => _currentUser?.role ?? 'passenger';
   bool get isDriver => userRole == 'driver';
 
+  AuthProvider() {
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    await loadSavedSession();
+  }
+
   Future<void> sendOtp({
     required String phone,
     required String name,
     required String role,
   }) async {
-    print('sendOtp called with phone: $phone');
     _isLoading = true;
     notifyListeners();
     try {
@@ -36,7 +43,9 @@ class AuthProvider extends ChangeNotifier {
       _pendingName = name;
       _pendingRole = role;
       _otpSent = true;
-      print('OTP sent successfully, otpSent: $_otpSent');
+    } catch (e) {
+      debugPrint('Send OTP error: $e');
+      rethrow;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -55,22 +64,28 @@ class AuthProvider extends ChangeNotifier {
       if (response.session != null) {
         await _syncWithBackend();
       }
+    } catch (e) {
+      debugPrint('Verify OTP error: $e');
+      rethrow;
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
+  Future<void> resendOtp() async {
+    if (_pendingPhone == null) return;
+    await _supabase.auth.signInWithOtp(phone: _pendingPhone!);
+  }
+
   Future<void> _syncWithBackend() async {
     try {
-      final response = await ApiClient.instance
-          .post('/auth/sync', data: {
-        'name': _pendingName ?? 'User',
-        'phone': _pendingPhone ?? '',
-        'role': _pendingRole ?? 'passenger',
-      });
-      final userData = response.data['data'] ?? response.data;
-      _currentUser = UserModel.fromJson(userData);
+      final response = await ApiService.instance.syncUser(
+        name: _pendingName ?? 'User',
+        phone: _pendingPhone ?? '',
+        role: _pendingRole ?? 'passenger',
+      );
+      _currentUser = response;
       _isLoggedIn = true;
 
       final prefs = await SharedPreferences.getInstance();
@@ -81,8 +96,8 @@ class AuthProvider extends ChangeNotifier {
       await prefs.setString('user_role', _currentUser!.role);
       notifyListeners();
     } catch (e) {
-      // If sync fails, still log user in locally
-      print('Sync error: $e');
+      debugPrint('Sync error: $e');
+      // Minimal fallback to allow session to continue locally if backend is down
       _currentUser = UserModel(
         id: _supabase.auth.currentUser?.id ?? 'local',
         name: _pendingName ?? 'User',
@@ -107,9 +122,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> loadSavedSession() async {
-    final session = _supabase.auth.currentSession;
     final prefs = await SharedPreferences.getInstance();
     final loggedIn = prefs.getBool('is_logged_in') ?? false;
+    final session = _supabase.auth.currentSession;
+
     if (loggedIn && session != null) {
       _currentUser = UserModel(
         id: prefs.getString('user_id') ?? '',
@@ -125,6 +141,7 @@ class AuthProvider extends ChangeNotifier {
       _isLoggedIn = true;
       notifyListeners();
     }
+
     _supabase.auth.onAuthStateChange.listen((data) {
       if (data.event == AuthChangeEvent.signedOut) {
         _isLoggedIn = false;
@@ -132,11 +149,6 @@ class AuthProvider extends ChangeNotifier {
         notifyListeners();
       }
     });
-  }
-
-  Future<void> resendOtp() async {
-    if (_pendingPhone == null) return;
-    await _supabase.auth.signInWithOtp(phone: _pendingPhone!);
   }
 
   Future<void> logout() async {
@@ -150,5 +162,72 @@ class AuthProvider extends ChangeNotifier {
     _pendingName = null;
     _pendingRole = null;
     notifyListeners();
+  }
+
+  Future<void> updateRole(String role) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await ApiService.instance.syncUser(
+        name: _currentUser?.name ?? 'User',
+        phone: _currentUser?.phone ?? '',
+        role: role,
+      );
+      _currentUser = response;
+      
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('user_role', role);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Update role error: $e');
+      if (_currentUser != null) {
+        _currentUser = UserModel(
+          id: _currentUser!.id,
+          name: _currentUser!.name,
+          phone: _currentUser!.phone,
+          role: role,
+          profession: _currentUser!.profession,
+          city: _currentUser!.city,
+          age: _currentUser!.age,
+          rating: _currentUser!.rating,
+          isVerified: _currentUser!.isVerified,
+        );
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('user_role', role);
+        notifyListeners();
+      }
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> updateProfile({
+    String? name,
+    String? email,
+    String? phone,
+    String? profilePhoto,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final response = await ApiService.instance.syncUser(
+        name: name ?? _currentUser?.name ?? 'User',
+        phone: phone ?? _currentUser?.phone ?? '',
+        role: userRole,
+      );
+      _currentUser = response;
+      
+      final prefs = await SharedPreferences.getInstance();
+      if (name != null) await prefs.setString('user_name', name);
+      if (phone != null) await prefs.setString('user_phone', phone);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Update profile error: $e');
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 }

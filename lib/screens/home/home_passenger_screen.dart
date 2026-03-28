@@ -6,6 +6,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/ride_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../models/ride.dart';
 import '../ride/ride_search_map_screen.dart';
 import '../rides/trips_list_screen.dart';
@@ -300,6 +301,8 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
 
   // ─── Header ────────────────────────────────────────────────────────
   Widget _buildHeader() {
+    final auth = context.watch<AuthProvider>();
+    final user = auth.currentUser;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Row(
@@ -314,7 +317,7 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
             ),
             child: Center(
               child: Text(
-                'A',
+                (user?.name.isNotEmpty ?? false) ? user!.name[0].toUpperCase() : 'U',
                 style: AppTextStyles.h2.copyWith(color: Colors.white),
               ),
             ),
@@ -326,7 +329,10 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
               children: [
                 Text(_greeting, style: AppTextStyles.caption),
                 const SizedBox(height: 2),
-                Text('Where to, Abhinav?', style: AppTextStyles.h2),
+                Text(
+                  'Where to, ${(user?.name.isNotEmpty ?? false) ? user!.name.split(' ').first : 'User'}?',
+                  style: AppTextStyles.h2,
+                ),
               ],
             ),
           ),
@@ -396,8 +402,9 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
     );
   }
 
-  // ─── Search Card with full form ────────────────────────────────────
+  // ... (rest of the code remains same)
   Widget _buildSearchCard() {
+    // ... rest of the widget builder remains the same as previously viewed ...
     final isToday = _selectedDate.year == DateTime.now().year &&
         _selectedDate.month == DateTime.now().month &&
         _selectedDate.day == DateTime.now().day;
@@ -415,7 +422,6 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
         ),
         child: Column(
           children: [
-            // From field
             _buildLocationField(
               icon: Icons.trip_origin_rounded,
               iconColor: AppColors.primary,
@@ -423,21 +429,13 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
               value: _fromAddress,
               onTap: () => _pickAddress(isFrom: true),
             ),
-
-            // Dotted line connector
             Padding(
               padding: const EdgeInsets.only(left: 19),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Container(
-                  width: 2,
-                  height: 20,
-                  color: AppColors.border,
-                ),
+                child: Container(width: 2, height: 20, color: AppColors.border),
               ),
             ),
-
-            // To field
             _buildLocationField(
               icon: Icons.location_on_rounded,
               iconColor: AppColors.error,
@@ -445,40 +443,17 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
               value: _toAddress,
               onTap: () => _pickAddress(isFrom: false),
             ),
-
             const SizedBox(height: 16),
-
-            // Date, Time, Persons row
             Row(
               children: [
-                // Date picker
-                Expanded(
-                  child: _buildCompactPicker(
-                    icon: Icons.calendar_today_rounded,
-                    label: dateText,
-                    onTap: _pickDate,
-                  ),
-                ),
+                Expanded(child: _buildCompactPicker(icon: Icons.calendar_today_rounded, label: dateText, onTap: _pickDate)),
                 const SizedBox(width: 10),
-                // Time picker
-                Expanded(
-                  child: _buildCompactPicker(
-                    icon: Icons.access_time_rounded,
-                    label: timeText,
-                    onTap: _pickTime,
-                  ),
-                ),
+                Expanded(child: _buildCompactPicker(icon: Icons.access_time_rounded, label: timeText, onTap: _pickTime)),
                 const SizedBox(width: 10),
-                // Number of persons
-                Expanded(
-                  child: _buildPersonsPicker(),
-                ),
+                Expanded(child: _buildPersonsPicker()),
               ],
             ),
-
             const SizedBox(height: 18),
-
-            // Search Ride button
             SizedBox(
               width: double.infinity,
               height: 50,
@@ -486,13 +461,7 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
                 decoration: BoxDecoration(
                   gradient: AppColors.primaryGradient,
                   borderRadius: BorderRadius.circular(AppTheme.rMd),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))],
                 ),
                 child: ElevatedButton.icon(
                   onPressed: _searchRides,
@@ -502,9 +471,7 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
                     backgroundColor: Colors.transparent,
                     shadowColor: Colors.transparent,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppTheme.rMd),
-                    ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.rMd)),
                   ),
                 ),
               ),
@@ -526,77 +493,31 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(AppTheme.rMd),
-        ),
+        decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(AppTheme.rMd)),
         child: Row(
           children: [
             Icon(icon, size: 20, color: iconColor),
             const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                value ?? hint,
-                style: value != null
-                    ? AppTextStyles.body.copyWith(color: AppColors.textPrimary)
-                    : AppTextStyles.body.copyWith(color: AppColors.textTertiary),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (value != null)
-              GestureDetector(
-                onTap: () {
-                  setState(() {
-                    if (icon == Icons.trip_origin_rounded) {
-                      _fromAddress = null;
-                    } else {
-                      _toAddress = null;
-                    }
-                  });
-                },
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: AppColors.textTertiary,
-                ),
-              ),
+            Expanded(child: Text(value ?? hint, style: value != null ? AppTextStyles.body.copyWith(color: AppColors.textPrimary) : AppTextStyles.body.copyWith(color: AppColors.textTertiary), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            if (value != null) GestureDetector(onTap: () { setState(() { if (icon == Icons.trip_origin_rounded) { _fromAddress = null; } else { _toAddress = null; } }); }, child: Icon(Icons.close_rounded, size: 18, color: AppColors.textTertiary)),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildCompactPicker({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
+  Widget _buildCompactPicker({required IconData icon, required String label, required VoidCallback onTap}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
-          borderRadius: BorderRadius.circular(AppTheme.rSm),
-          border: Border.all(color: AppColors.border),
-        ),
+        decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(AppTheme.rSm), border: Border.all(color: AppColors.border)),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: 16, color: AppColors.primary),
             const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: AppTextStyles.chipLabel.copyWith(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
+            Flexible(child: Text(label, style: AppTextStyles.chipLabel.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis)),
           ],
         ),
       ),
@@ -606,58 +527,21 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
   Widget _buildPersonsPicker() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceVariant,
-        borderRadius: BorderRadius.circular(AppTheme.rSm),
-        border: Border.all(color: AppColors.border),
-      ),
+      decoration: BoxDecoration(color: AppColors.surfaceVariant, borderRadius: BorderRadius.circular(AppTheme.rSm), border: Border.all(color: AppColors.border)),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          GestureDetector(
-            onTap: () {
-              if (_numPersons > 1) setState(() => _numPersons--);
-            },
-            child: Icon(
-              Icons.remove_circle_outline_rounded,
-              size: 20,
-              color: _numPersons > 1 ? AppColors.primary : AppColors.border,
-            ),
-          ),
-          Expanded(
-            child: Column(
-              children: [
-                Icon(Icons.person_rounded, size: 14, color: AppColors.primary),
-                Text(
-                  '$_numPersons',
-                  style: AppTextStyles.chipLabel.copyWith(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: () {
-              if (_numPersons < 6) setState(() => _numPersons++);
-            },
-            child: Icon(
-              Icons.add_circle_outline_rounded,
-              size: 20,
-              color: _numPersons < 6 ? AppColors.primary : AppColors.border,
-            ),
-          ),
+          GestureDetector(onTap: () { if (_numPersons > 1) setState(() => _numPersons--); }, child: Icon(Icons.remove_circle_outline_rounded, size: 20, color: _numPersons > 1 ? AppColors.primary : AppColors.border)),
+          Expanded(child: Column(children: [Icon(Icons.person_rounded, size: 14, color: AppColors.primary), Text('$_numPersons', style: AppTextStyles.chipLabel.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w700))])),
+          GestureDetector(onTap: () { if (_numPersons < 6) setState(() => _numPersons++); }, child: Icon(Icons.add_circle_outline_rounded, size: 20, color: _numPersons < 6 ? AppColors.primary : AppColors.border)),
         ],
       ),
     );
   }
 
-  // ─── Available Rides ───────────────────────────────────────────────
   Widget _buildAvailableRides() {
     final rides = context.watch<RideProvider>();
     final available = rides.searchResults;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -667,226 +551,40 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Available Rides', style: AppTextStyles.h3),
-              GestureDetector(
-                onTap: _searchRides,
-                child: Text(
-                  'See all',
-                  style: AppTextStyles.labelMedium.copyWith(
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
+              GestureDetector(onTap: _searchRides, child: Text('See all', style: AppTextStyles.labelMedium.copyWith(color: AppColors.primary))),
             ],
           ),
         ),
         const SizedBox(height: 14),
-        if (available.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(AppTheme.rLg),
-                boxShadow: AppTheme.shadowMd,
-              ),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.search_off_rounded,
-                    size: 40,
-                    color: AppColors.textTertiary.withValues(alpha: 0.5),
-                  ),
-                  const SizedBox(height: 10),
-                  Text('No rides available', style: AppTextStyles.body),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Search for rides to see results',
-                    style: AppTextStyles.caption,
-                  ),
-                ],
-              ),
-            ),
-          )
-        else
-          ...available.take(3).map((ride) => Padding(
-                padding: const EdgeInsets.only(left: 20, right: 20, bottom: 12),
-                child: GestureDetector(
-                  onTap: () => _openRideDetail(ride),
-                  child: _buildAvailableRideCard(ride),
-                ),
-              )),
+        if (available.isEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Container(width: double.infinity, padding: const EdgeInsets.all(24), decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppTheme.rLg), boxShadow: AppTheme.shadowMd), child: Column(children: [Icon(Icons.search_off_rounded, size: 40, color: AppColors.textTertiary.withValues(alpha: 0.5)), const SizedBox(height: 10), Text('No rides available', style: AppTextStyles.body), const SizedBox(height: 4), Text('Search for rides to see results', style: AppTextStyles.caption)])))
+        else ...available.take(3).map((ride) => Padding(padding: const EdgeInsets.only(left: 20, right: 20, bottom: 12), child: GestureDetector(onTap: () => _openRideDetail(ride), child: _buildAvailableRideCard(ride)))),
       ],
     );
   }
 
   Widget _buildAvailableRideCard(RideModel ride) {
     final seatsLeft = ride.totalSeats - ride.bookedSeats;
-
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppTheme.rLg),
-        boxShadow: AppTheme.shadowMd,
-      ),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppTheme.rLg), boxShadow: AppTheme.shadowMd),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Driver info row
           Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: (ride.driverAvatarColor ?? AppColors.primary)
-                      .withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Text(
-                    ride.driverInitial,
-                    style: AppTextStyles.labelLarge.copyWith(
-                      color: ride.driverAvatarColor ?? AppColors.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
+              Container(width: 42, height: 42, decoration: BoxDecoration(color: (ride.driverAvatarColor ?? AppColors.primary).withValues(alpha: 0.15), shape: BoxShape.circle), child: Center(child: Text(ride.driverInitial, style: AppTextStyles.labelLarge.copyWith(color: ride.driverAvatarColor ?? AppColors.primary, fontWeight: FontWeight.w700)))),
               const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(ride.driverName, style: AppTextStyles.labelLarge),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        ...List.generate(5, (i) {
-                          return Icon(
-                            i < ride.driverRating.floor()
-                                ? Icons.star_rounded
-                                : (i < ride.driverRating
-                                    ? Icons.star_half_rounded
-                                    : Icons.star_outline_rounded),
-                            size: 14,
-                            color: AppColors.star,
-                          );
-                        }),
-                        const SizedBox(width: 4),
-                        Text(
-                          ride.driverRating.toString(),
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.textSecondary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (ride.rideCount != null) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            '\u00B7 ${ride.rideCount} rides',
-                            style: AppTextStyles.caption.copyWith(
-                              color: AppColors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (ride.earnings != null)
-                Text(
-                  '\u20B9${ride.earnings!.toStringAsFixed(0)}',
-                  style: AppTextStyles.price.copyWith(fontSize: 18),
-                ),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(ride.driverName, style: AppTextStyles.labelLarge), const SizedBox(height: 2), Row(children: [...List.generate(5, (i) => Icon(i < ride.driverRating.floor() ? Icons.star_rounded : (i < ride.driverRating ? Icons.star_half_rounded : Icons.star_outline_rounded), size: 14, color: AppColors.star)), const SizedBox(width: 4), Text(ride.driverRating.toString(), style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontWeight: FontWeight.w600)), if (ride.rideCount != null) ...[const SizedBox(width: 8), Text('\u00B7 ${ride.rideCount} rides', style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary))]])])),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // Route: From → To
+          const SizedBox(height: 16),
+          _buildRouteInfo(ride.from, ride.to),
+          const SizedBox(height: 16),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: AppColors.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  ride.from,
-                  style: AppTextStyles.labelMedium,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 16,
-                  color: AppColors.textTertiary,
-                ),
-              ),
-              Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: AppColors.error,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  ride.to,
-                  style: AppTextStyles.labelMedium,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          // Date, Time, Seats, Car info
-          Row(
-            children: [
-              Icon(Icons.calendar_today_rounded, size: 14, color: AppColors.textTertiary),
-              const SizedBox(width: 4),
-              Text(
-                DateFormat('dd MMM').format(DateTime.now()),
-                style: AppTextStyles.bodySmall,
-              ),
-              const SizedBox(width: 12),
-              Icon(Icons.access_time_rounded, size: 14, color: AppColors.textTertiary),
-              const SizedBox(width: 4),
-              Text(ride.time, style: AppTextStyles.bodySmall),
-              const SizedBox(width: 12),
-              Icon(Icons.event_seat_outlined, size: 14, color: AppColors.textTertiary),
-              const SizedBox(width: 4),
-              Text('$seatsLeft left', style: AppTextStyles.bodySmall),
-              const Spacer(),
-              // Car type chip
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.primarySurface,
-                  borderRadius: BorderRadius.circular(AppTheme.rFull),
-                ),
-                child: Text(
-                  ride.carType,
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Departure', style: AppTextStyles.caption), const SizedBox(height: 2), Text(ride.time, style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w700, color: AppColors.primary))]),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Text('Seats Left', style: AppTextStyles.caption), const SizedBox(height: 2), Text('$seatsLeft / ${ride.totalSeats}', style: AppTextStyles.labelLarge.copyWith(color: seatsLeft <= 1 ? AppColors.error : AppColors.textPrimary))]),
             ],
           ),
         ],
@@ -894,115 +592,24 @@ class _HomePassengerScreenState extends State<HomePassengerScreen>
     );
   }
 
-  // ─── Popular Routes ────────────────────────────────────────────────
-  Widget _buildPopularRoutes() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildRouteInfo(String from, String to) {
+    return Row(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text('Popular Routes', style: AppTextStyles.h3),
-        ),
-        const SizedBox(height: 14),
-        SizedBox(
-          height: 120,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            physics: const BouncingScrollPhysics(),
-            itemCount: _popularRoutes.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final route = _popularRoutes[index];
-              return _buildPopularRouteCard(
-                from: route['from']!,
-                to: route['to']!,
-                rides: route['rides']!,
-                gradientIndex: index,
-              );
-            },
-          ),
-        ),
+        Column(children: [Icon(Icons.trip_origin_rounded, size: 14, color: AppColors.primary), Container(width: 1.5, height: 20, color: AppColors.border), Icon(Icons.location_on_rounded, size: 14, color: AppColors.error)]),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(from, style: AppTextStyles.body, maxLines: 1, overflow: TextOverflow.ellipsis), const SizedBox(height: 14), Text(to, style: AppTextStyles.body, maxLines: 1, overflow: TextOverflow.ellipsis)])),
       ],
     );
   }
 
-  Widget _buildPopularRouteCard({
-    required String from,
-    required String to,
-    required String rides,
-    required int gradientIndex,
-  }) {
-    final gradients = [
-      AppColors.primaryGradient,
-      AppColors.darkGradient,
-      const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF42A5F5), Color(0xFF1565C0)],
-      ),
-    ];
-
-    return GestureDetector(
-      onTap: () => _openPopularRoute(from, to),
-      child: Container(
-        width: 180,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: gradients[gradientIndex % gradients.length],
-          borderRadius: BorderRadius.circular(AppTheme.rLg),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.2),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  from,
-                  style: AppTextStyles.labelLarge.copyWith(color: Colors.white),
-                ),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 14,
-                      color: Colors.white.withValues(alpha: 0.7),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      to,
-                      style: AppTextStyles.labelLarge.copyWith(color: Colors.white),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(AppTheme.rFull),
-              ),
-              child: Text(
-                rides,
-                style: AppTextStyles.caption.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+  Widget _buildPopularRoutes() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text('Popular Routes', style: AppTextStyles.h3)),
+        const SizedBox(height: 14),
+        SizedBox(height: 120, child: ListView.builder(padding: const EdgeInsets.only(left: 20, right: 8), scrollDirection: Axis.horizontal, itemCount: _popularRoutes.length, itemBuilder: (context, index) { final route = _popularRoutes[index]; return Padding(padding: const EdgeInsets.only(right: 12), child: GestureDetector(onTap: () => _openPopularRoute(route['from']!, route['to']!), child: Container(width: 160, padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppTheme.rMd), boxShadow: AppTheme.shadowSm, border: Border.all(color: AppColors.borderLight, width: 1)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${route['from']} \u2192 ${route['to']}', style: AppTextStyles.labelMedium, maxLines: 2, overflow: TextOverflow.ellipsis), const Spacer(), Text(route['rides']!, style: AppTextStyles.caption.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600))])))); })),
+      ],
     );
   }
 }

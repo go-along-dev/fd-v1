@@ -10,7 +10,9 @@ import 'role_select_screen.dart';
 import '../home/home_screen.dart';
 import '../../utils/error_handler.dart';
 import 'package:dio/dio.dart';
-import '../../core/api_client.dart';
+import '../../services/api_service.dart';
+import '../../models/user.dart';
+import 'dart:developer' as dev;
 
 class OtpScreen extends StatefulWidget {
   /// When true this OTP verifies the email (step 1). When false it verifies
@@ -182,16 +184,43 @@ class _OtpScreenState extends State<OtpScreen>
 
       if (!mounted) return;
       if (context.read<AuthProvider>().isLoggedIn) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-          (route) => false,
-        );
+        // --- SENIOR ENGINEER INTEGRATION START ---
+        // After Supabase login succeeds, we SYNC with FastAPI
+        dev.log('🎯 OTP VERIFIED - PROCEEDING TO BACKEND SYNC');
+        
+        try {
+          final auth = context.read<AuthProvider>();
+          
+          // Using the new ApiService for production sync
+          final syncedUser = await ApiService.instance.syncUser(
+            name: auth.currentUser?.name ?? 'User',
+            phone: auth.currentUser?.phone ?? '',
+            role: auth.currentUser?.role ?? 'passenger',
+          );
+          
+          dev.log('🚀 BACKEND SYNC SUCCESS: ${syncedUser.name}');
+          
+          if (!mounted) return;
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const HomeScreen()),
+            (route) => false,
+          );
+        } catch (syncError) {
+          dev.log('❌ BACKEND SYNC FAILED: $syncError');
+          // Still go home, but with a warning (fallback handled by AuthProvider)
+          if (!mounted) return;
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const HomeScreen()),
+            (route) => false,
+          );
+        }
+        // --- END INTEGRATION ---
       }
     } catch (e) {
-      if (e is DioException && e.error is ApiException) {
-        final apiError = e.error as ApiException;
-        showErrorSnackbar(context, apiError.message);
+      if (e is DioException) {
+        showErrorSnackbar(context, e.message ?? 'Verification failed');
       } else {
         showErrorSnackbar(context, 'Verification failed. Try again.');
       }

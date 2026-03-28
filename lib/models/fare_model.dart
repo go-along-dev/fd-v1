@@ -22,18 +22,26 @@ class FareModel {
   });
 
   factory FareModel.fromJson(Map<String, dynamic> json) {
+    // Helper to safely parse both String and num into double
+    double parse(dynamic v) {
+      if (v == null) return 0.0;
+      if (v is num) return v.toDouble();
+      return double.tryParse(v.toString()) ?? 0.0;
+    }
+
     final d = json['data'] ?? json;
     final b = d['breakdown'] ?? {};
+    
     return FareModel(
-      distanceKm: (d['distance_km'] as num?)?.toDouble() ?? 0.0,
+      distanceKm: parse(d['distance_km']),
       durationMinutes: d['duration_minutes'] ?? 0,
-      fuelCost: (d['fuel_cost'] as num?)?.toDouble() ?? 0.0,
-      platformMargin: (d['platform_margin'] as num?)?.toDouble() ?? 0.0,
-      totalFare: (d['total_fare'] as num?)?.toDouble() ?? 0.0,
-      perSeatFare: (d['per_seat_fare'] as num?)?.toDouble() ?? 0.0,
+      fuelCost: parse(d['fuel_cost']),
+      platformMargin: parse(d['platform_margin']),
+      totalFare: parse(d['total_fare']),
+      perSeatFare: parse(d['per_seat_fare']),
       minFareApplied: d['min_fare_applied'] ?? false,
-      fuelPricePerLitre: (b['fuel_price_per_litre'] as num?)?.toDouble() ?? 103.0,
-      mileageKmpl: (b['mileage_kmpl'] as num?)?.toDouble() ?? 15.0,
+      fuelPricePerLitre: parse(b['fuel_price_per_litre'] == null ? 103.0 : b['fuel_price_per_litre']),
+      mileageKmpl: parse(b['mileage_kmpl'] == null ? 15.0 : b['mileage_kmpl']),
     );
   }
 

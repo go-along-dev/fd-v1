@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../../providers/auth_provider.dart';
+import '../../utils/error_handler.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -17,9 +20,9 @@ class _EditProfileScreenState extends State<EditProfileScreen>
   late final Animation<Offset> _slideAnim;
 
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController(text: 'Abhinav Kumar');
-  final _emailController = TextEditingController(text: 'abhinav@example.com');
-  final _phoneController = TextEditingController(text: '+91 98765 43210');
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _phoneController;
 
   bool _isSaving = false;
 
@@ -32,6 +35,11 @@ class _EditProfileScreenState extends State<EditProfileScreen>
   @override
   void initState() {
     super.initState();
+    final user = context.read<AuthProvider>().currentUser;
+    _nameController = TextEditingController(text: user?.name ?? '');
+    _emailController = TextEditingController(text: user?.email ?? '');
+    _phoneController = TextEditingController(text: user?.phone ?? '');
+
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 480),
@@ -56,23 +64,36 @@ class _EditProfileScreenState extends State<EditProfileScreen>
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isSaving = true);
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
-    setState(() => _isSaving = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Profile updated successfully', style: AppTextStyles.body.copyWith(color: Colors.white)),
-        backgroundColor: AppColors.success,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.rMd)),
-        margin: const EdgeInsets.all(16),
-      ),
-    );
-    Navigator.of(context).pop();
+    
+    try {
+      await context.read<AuthProvider>().updateProfile(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        phone: _phoneController.text.trim(),
+      );
+      
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Profile updated successfully', style: AppTextStyles.body.copyWith(color: Colors.white)),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.rMd)),
+          margin: const EdgeInsets.all(16),
+        ),
+      );
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      showErrorSnackbar(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<AuthProvider>().currentUser;
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -92,7 +113,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           const SizedBox(height: 16),
-                          _buildAvatarSection(),
+                          _buildAvatarSection(user?.name ?? 'U'),
                           const SizedBox(height: 32),
                           _buildFormSection(),
                           const SizedBox(height: 36),
@@ -141,7 +162,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
     );
   }
 
-  Widget _buildAvatarSection() {
+  Widget _buildAvatarSection(String name) {
     return Column(
       children: [
         Stack(
@@ -162,7 +183,7 @@ class _EditProfileScreenState extends State<EditProfileScreen>
               ),
               child: Center(
                 child: Text(
-                  'AK',
+                  name.isNotEmpty ? name[0].toUpperCase() : 'U',
                   style: AppTextStyles.h2.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
